@@ -24,6 +24,8 @@ storedValues.set(
   'kopfnuss_seasonal_backgrounds_christmas',
   JSON.stringify(['gingerbreadman', 'christmasCookies', 'snowyWinter'])
 );
+storedValues.set('kopfnuss_event_popup_shown_halloween', JSON.stringify(true));
+storedValues.set('kopfnuss_event_end_popup_shown_halloween', JSON.stringify(false));
 
 const NativeDate = globalThis.Date;
 let currentDate = new NativeDate('2026-12-10T12:00:00');
@@ -130,6 +132,20 @@ events.markEventEndPopupShown('newYear', 2026);
 assert.equal(events.shouldShowEventEndPopup().shouldShow, false);
 setDate('2027-12-31');
 assert.equal(events.getActiveEvent().id, 'newYear');
+assert.equal(events.shouldShowEventStartPopup(), true);
+
+setDate('2026-10-16');
+assert.equal(events.getActiveEvent().id, 'halloween');
+assert.equal(events.shouldShowEventStartPopup(), true);
+events.markEventStartPopupShown();
+assert.equal(events.shouldShowEventStartPopup(), false);
+assert.equal(storage.loadEventPopupShown('halloween', 2026), true);
+assert.equal(storage.loadEventPopupShown('halloween'), true);
+setDate('2026-11-02');
+assert.equal(events.shouldShowEventEndPopup().event.occurrenceYear, 2026);
+events.markEventEndPopupShown('halloween', 2026);
+assert.equal(events.shouldShowEventEndPopup().shouldShow, false);
+setDate('2027-10-16');
 assert.equal(events.shouldShowEventStartPopup(), true);
 
 storage.saveDevModeSetting(true);
