@@ -619,20 +619,22 @@ export function loadSeasonalUnlockedBackgrounds(eventId) {
  * Save event popup shown status
  * @param {string} eventId - ID of the event
  * @param {boolean} shown - Whether the popup was shown
+ * @param {number|null} occurrenceYear - Start year of the event occurrence
  * @returns {boolean} Success status
  */
-export function saveEventPopupShown(eventId, shown) {
-  const key = STORAGE_KEYS.EVENT_POPUP_SHOWN + eventId;
+export function saveEventPopupShown(eventId, shown, occurrenceYear = null) {
+  const key = STORAGE_KEYS.EVENT_POPUP_SHOWN + eventId + (occurrenceYear === null ? '' : `_${occurrenceYear}`);
   return saveToStorage(key, shown);
 }
 
 /**
  * Load event popup shown status
  * @param {string} eventId - ID of the event
+ * @param {number|null} occurrenceYear - Start year of the event occurrence
  * @returns {boolean} Whether the popup was shown (defaults to false)
  */
-export function loadEventPopupShown(eventId) {
-  const key = STORAGE_KEYS.EVENT_POPUP_SHOWN + eventId;
+export function loadEventPopupShown(eventId, occurrenceYear = null) {
+  const key = STORAGE_KEYS.EVENT_POPUP_SHOWN + eventId + (occurrenceYear === null ? '' : `_${occurrenceYear}`);
   return loadFromStorage(key, false);
 }
 
@@ -640,20 +642,22 @@ export function loadEventPopupShown(eventId) {
  * Save event end popup shown status
  * @param {string} eventId - ID of the event
  * @param {boolean} shown - Whether the end popup was shown
+ * @param {number|null} occurrenceYear - Start year of the event occurrence
  * @returns {boolean} Success status
  */
-export function saveEventEndPopupShown(eventId, shown) {
-  const key = STORAGE_KEYS.EVENT_END_POPUP_SHOWN + eventId;
+export function saveEventEndPopupShown(eventId, shown, occurrenceYear = null) {
+  const key = STORAGE_KEYS.EVENT_END_POPUP_SHOWN + eventId + (occurrenceYear === null ? '' : `_${occurrenceYear}`);
   return saveToStorage(key, shown);
 }
 
 /**
  * Load event end popup shown status
  * @param {string} eventId - ID of the event
+ * @param {number|null} occurrenceYear - Start year of the event occurrence
  * @returns {boolean} Whether the end popup was shown (defaults to false)
  */
-export function loadEventEndPopupShown(eventId) {
-  const key = STORAGE_KEYS.EVENT_END_POPUP_SHOWN + eventId;
+export function loadEventEndPopupShown(eventId, occurrenceYear = null) {
+  const key = STORAGE_KEYS.EVENT_END_POPUP_SHOWN + eventId + (occurrenceYear === null ? '' : `_${occurrenceYear}`);
   return loadFromStorage(key, false);
 }
 

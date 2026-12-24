@@ -188,6 +188,10 @@ All data persists in localStorage with error handling:
 }
 ```
 
+### 7. Seasonal Events (`eventManager.js`, `storageManager.js`)
+
+Seasonal currency, completed tasks, and unlocked backgrounds are stored independently by stable event ID. Progress pauses when an event is inactive and resumes at its next occurrence; only active-event backgrounds can be unlocked, while owned backgrounds remain selectable year-round. Start and end popup status is stored separately by occurrence; legacy event-ID-only flags remain untouched because they do not identify a specific occurrence.
+
 ## Routing & Navigation
 
 The app uses a simple screen-based routing system:

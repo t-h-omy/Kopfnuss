@@ -14,7 +14,6 @@ import {
   saveEventEndPopupShown,
   loadSeasonalUnlockedBackgrounds,
   saveSeasonalUnlockedBackgrounds,
-  loadSelectedBackground,
   saveSelectedBackground,
   loadSeasonalLastKnownPurchasable,
   saveSeasonalLastKnownPurchasable,
@@ -356,6 +355,19 @@ export function getSeasonalTaskCount() {
 }
 
 /**
+ * Get the saved progress for an event, whether or not it is currently active
+ * @param {string} eventId - ID of the event
+ * @returns {Object} Saved event progress
+ */
+export function getSeasonalEventProgress(eventId) {
+  return {
+    currency: loadSeasonalCurrency(eventId),
+    taskCount: loadSeasonalTaskCount(eventId),
+    unlockedBackgrounds: loadSeasonalUnlockedBackgrounds(eventId)
+  };
+}
+
+/**
  * Get seasonal backgrounds for the currently active event
  * @returns {Array} Array of seasonal background configurations
  */
@@ -374,14 +386,6 @@ export function getActiveEventBackgrounds() {
  * @returns {Object} Result with canUnlock status and reason
  */
 export function canUnlockSeasonalBackground(backgroundId) {
-  const activeEvent = getActiveEvent();
-  if (!activeEvent) {
-    return {
-      canUnlock: false,
-      reason: 'No active event'
-    };
-  }
-  
   const seasonalBackgroundsSource = getSeasonalBackgroundsSource();
   const background = seasonalBackgroundsSource[backgroundId];
   if (!background) {
@@ -391,19 +395,26 @@ export function canUnlockSeasonalBackground(backgroundId) {
     };
   }
   
-  if (background.eventId !== activeEvent.id) {
-    return {
-      canUnlock: false,
-      reason: 'Background is for a different event'
-    };
-  }
-  
-  // Check if already unlocked
-  const unlockedBackgrounds = loadSeasonalUnlockedBackgrounds(activeEvent.id);
+  const unlockedBackgrounds = loadSeasonalUnlockedBackgrounds(background.eventId);
   if (unlockedBackgrounds.includes(backgroundId)) {
     return {
       canUnlock: false,
       reason: 'Already unlocked'
+    };
+  }
+
+  const activeEvent = getActiveEvent();
+  if (!activeEvent) {
+    return {
+      canUnlock: false,
+      reason: 'No active event'
+    };
+  }
+  
+  if (background.eventId !== activeEvent.id) {
+    return {
+      canUnlock: false,
+      reason: 'Background is for a different event'
     };
   }
   
@@ -470,8 +481,7 @@ export function unlockSeasonalBackground(backgroundId) {
 }
 
 /**
- * Check if a seasonal background is currently usable
- * (unlocked and event is active)
+ * Check if a seasonal background is owned and can be used
  * @param {string} backgroundId - ID of the background
  * @returns {boolean} True if the background can be used
  */
@@ -482,48 +492,46 @@ export function isSeasonalBackgroundUsable(backgroundId) {
     return false;
   }
   
-  const activeEvent = getActiveEvent();
-  if (!activeEvent || activeEvent.id !== background.eventId) {
-    return false;
-  }
-  
-  const unlockedBackgrounds = loadSeasonalUnlockedBackgrounds(activeEvent.id);
+  const unlockedBackgrounds = loadSeasonalUnlockedBackgrounds(background.eventId);
   return unlockedBackgrounds.includes(backgroundId);
 }
 
 /**
- * Check if the currently equipped background is a seasonal one that is no longer usable
- * If so, reset to default background
- * @returns {Object} Result indicating if background was reset
+ * Select an owned seasonal background, regardless of event activity
+ * @param {string} backgroundId - ID of the seasonal background
+ * @returns {Object} Result with success status
+ */
+export function selectSeasonalBackground(backgroundId) {
+  const seasonalBackgroundsSource = getSeasonalBackgroundsSource();
+  const background = seasonalBackgroundsSource[backgroundId];
+  if (!background || !isSeasonalBackgroundUsable(backgroundId)) {
+    return {
+      success: false,
+      message: 'Background muss zuerst freigeschaltet werden'
+    };
+  }
+
+  saveSelectedBackground(backgroundId);
+  return {
+    success: true,
+    background
+  };
+}
+
+/**
+ * Keep the selected background across event boundaries.
+ * @returns {Object} Result indicating that no reset was necessary
  */
 export function checkAndResetSeasonalBackground() {
-  const selectedId = loadSelectedBackground();
-  
-  // Check if the selected background is a seasonal one
-  const seasonalBackgroundsSource = getSeasonalBackgroundsSource();
-  const seasonalBg = seasonalBackgroundsSource[selectedId];
-  if (!seasonalBg) {
-    // Not a seasonal background, nothing to do
-    return {
-      wasReset: false
-    };
+  return { wasReset: false };
+}
+
+function getEventOccurrenceStartYear(event, date = getCurrentDate()) {
+  const year = date.getFullYear();
+  if (event.startMonth > event.endMonth && date.getMonth() + 1 <= event.endMonth) {
+    return year - 1;
   }
-  
-  // It's a seasonal background - check if the event is still active
-  const activeEvent = getActiveEvent();
-  if (activeEvent && activeEvent.id === seasonalBg.eventId) {
-    // Event is still active, keep the background
-    return {
-      wasReset: false
-    };
-  }
-  
-  // Event has ended - reset to default
-  saveSelectedBackground('default');
-  return {
-    wasReset: true,
-    previousBackground: seasonalBg
-  };
+  return year;
 }
 
 /**
@@ -536,7 +544,8 @@ export function shouldShowEventStartPopup() {
     return false;
   }
   
-  return !loadEventPopupShown(activeEvent.id);
+  const occurrenceYear = getEventOccurrenceStartYear(activeEvent);
+  return !loadEventPopupShown(activeEvent.id, occurrenceYear);
 }
 
 /**
@@ -545,7 +554,8 @@ export function shouldShowEventStartPopup() {
 export function markEventStartPopupShown() {
   const activeEvent = getActiveEvent();
   if (activeEvent) {
-    saveEventPopupShown(activeEvent.id, true);
+    const occurrenceYear = getEventOccurrenceStartYear(activeEvent);
+    saveEventPopupShown(activeEvent.id, true, occurrenceYear);
   }
 }
 
@@ -555,39 +565,27 @@ export function markEventStartPopupShown() {
  * @returns {Object} Result with shouldShow and event info
  */
 export function shouldShowEventEndPopup() {
-  // Check each event to see if it recently ended
   const currentDate = getCurrentDate();
+  const millisecondsPerDay = 1000 * 60 * 60 * 24;
   
   for (const eventKey in SEASONAL_EVENTS) {
     const event = SEASONAL_EVENTS[eventKey];
-    
-    // Check if we showed the start popup for this event
-    if (!loadEventPopupShown(event.id)) {
-      continue; // Never showed start popup, so don't show end popup
-    }
-    
-    // Check if we already showed the end popup
-    if (loadEventEndPopupShown(event.id)) {
-      continue;
-    }
-    
-    // Check if the event just ended (we're within a day after the end)
-    const endDate = new Date(currentDate.getFullYear(), event.endMonth - 1, event.endDay, 23, 59, 59);
-    
-    // Handle year boundary
-    if (event.startMonth > event.endMonth && currentDate.getMonth() + 1 > event.endMonth) {
-      // We're after the end month, so end date was in the previous period
-      endDate.setFullYear(currentDate.getFullYear());
-    }
-    
-    const daysSinceEnd = Math.floor((currentDate.getTime() - endDate.getTime()) / (1000 * 60 * 60 * 24));
-    
-    // Show end popup if event ended within the last 7 days
-    if (daysSinceEnd >= 0 && daysSinceEnd <= 7) {
+    for (const endYear of [currentDate.getFullYear(), currentDate.getFullYear() - 1]) {
+      const endDate = new Date(endYear, event.endMonth - 1, event.endDay, 23, 59, 59);
+      const daysSinceEnd = Math.floor((currentDate.getTime() - endDate.getTime()) / millisecondsPerDay);
+      const occurrenceYear = event.startMonth > event.endMonth ? endYear - 1 : endYear;
+
+      if (
+      daysSinceEnd >= 0 &&
+      daysSinceEnd <= 7 &&
+      loadEventPopupShown(event.id, occurrenceYear) &&
+      !loadEventEndPopupShown(event.id, occurrenceYear)
+      ) {
       return {
         shouldShow: true,
-        event: event
+        event: { ...event, occurrenceYear }
       };
+      }
     }
   }
   
@@ -599,23 +597,18 @@ export function shouldShowEventEndPopup() {
 /**
  * Mark the event end popup as shown
  * @param {string} eventId - ID of the event
+ * @param {number} occurrenceYear - Start year of this event occurrence
  */
-export function markEventEndPopupShown(eventId) {
-  saveEventEndPopupShown(eventId, true);
+export function markEventEndPopupShown(eventId, occurrenceYear) {
+  saveEventEndPopupShown(eventId, true, occurrenceYear);
 }
 
 /**
- * Clear all seasonal data for an event (called when event ends)
- * This resets currency, task count, and unlocked backgrounds for the event.
- * Note: This function is called automatically when the event end popup is shown
- * to ensure all seasonal data is cleared for the next occurrence of the event.
- * Per requirements, seasonal backgrounds must be unlocked again each year.
- * @param {string} eventId - ID of the event to clear
+ * Retained as a compatibility hook; event progress is no longer cleared at event end.
+ * @param {string} eventId - Event ID (unused)
  */
 export function clearEventData(eventId) {
-  saveSeasonalCurrency(eventId, 0);
-  saveSeasonalTaskCount(eventId, 0);
-  saveSeasonalUnlockedBackgrounds(eventId, []);
+  return false;
 }
 
 /**
@@ -630,21 +623,20 @@ export function getSeasonalBackgroundInfo(backgroundId) {
     return null;
   }
   
-  const activeEvent = getActiveEvent();
-  const isEventActiveForBg = activeEvent && activeEvent.id === background.eventId;
-  
-  if (!isEventActiveForBg) {
-    return null; // Background's event is not active
+  const event = SEASONAL_EVENTS[background.eventId];
+  if (!event) {
+    return null;
   }
-  
-  const taskCount = getSeasonalTaskCount();
-  const currency = getSeasonalCurrency();
-  const unlockedBackgrounds = loadSeasonalUnlockedBackgrounds(activeEvent.id);
+
+  const activeEvent = getActiveEvent();
+  const isEventActiveForBg = activeEvent?.id === background.eventId;
+  const taskCount = loadSeasonalTaskCount(background.eventId);
+  const currency = loadSeasonalCurrency(background.eventId);
+  const unlockedBackgrounds = loadSeasonalUnlockedBackgrounds(background.eventId);
   const isUnlocked = unlockedBackgrounds.includes(backgroundId);
   const shopOpened = wasShopOpenedWithNewBackgrounds();
   
-  // Check if this background is newly purchasable
-  const isPurchasable = !isUnlocked && taskCount >= background.tasksRequired;
+  const isPurchasable = isEventActiveForBg && !isUnlocked && taskCount >= background.tasksRequired;
   // Show NEW badge if background is purchasable and shop hasn't been opened since it became available
   const isNewlyPurchasable = isPurchasable && !shopOpened;
   
@@ -655,8 +647,11 @@ export function getSeasonalBackgroundInfo(backgroundId) {
     hasEnoughTasks: taskCount >= background.tasksRequired,
     tasksRemaining: Math.max(0, background.tasksRequired - taskCount),
     currencyRemaining: Math.max(0, background.cost - currency),
-    eventEmoticon: activeEvent.emoticon,
-    eventName: activeEvent.name,
+    eventEmoticon: event.emoticon,
+    eventName: event.name,
+    currencyName: event.currencyName,
+    isEventActive: isEventActiveForBg,
+    canUnlock: isPurchasable && currency >= background.cost,
     isNewlyPurchasable: isNewlyPurchasable
   };
 }
@@ -675,6 +670,24 @@ export function getAllActiveSeasonalBackgrounds() {
   
   return Object.keys(seasonalBackgroundsSource)
     .filter(id => seasonalBackgroundsSource[id].eventId === activeEvent.id)
+    .map(id => getSeasonalBackgroundInfo(id))
+    .filter(bg => bg !== null);
+}
+
+/**
+ * Get active event offers and previously unlocked backgrounds from other events
+ * @returns {Array} Seasonal backgrounds available in the shop
+ */
+export function getSeasonalBackgroundsForShop() {
+  const activeEvent = getActiveEvent();
+  const seasonalBackgroundsSource = getSeasonalBackgroundsSource();
+
+  return Object.keys(seasonalBackgroundsSource)
+    .filter(id => {
+      const background = seasonalBackgroundsSource[id];
+      return background.eventId === activeEvent?.id ||
+        loadSeasonalUnlockedBackgrounds(background.eventId).includes(id);
+    })
     .map(id => getSeasonalBackgroundInfo(id))
     .filter(bg => bg !== null);
 }

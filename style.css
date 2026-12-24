@@ -3034,7 +3034,8 @@ button,
 }
 
 .event-how-to,
-.event-unlock-info {
+.event-unlock-info,
+.event-resume-info {
   font-size: 14px;
   margin: var(--spacing-xs) 0;
   color: var(--text-color);
@@ -3085,18 +3086,6 @@ button,
   font-size: 14px;
   margin: var(--spacing-xs) 0;
   color: #666;
-}
-
-.event-background-reset {
-  color: var(--color-orange);
-  font-weight: 500;
-}
-
-.event-next-time {
-  font-size: 16px;
-  color: var(--color-blue);
-  font-weight: 600;
-  margin-bottom: var(--spacing-md);
 }
 
 /* Seasonal Shop Section */

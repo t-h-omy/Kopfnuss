@@ -78,16 +78,9 @@ import {
   addSeasonalCurrency,
   getSeasonalTaskCount,
   incrementSeasonalTasks,
-  getAllActiveSeasonalBackgrounds,
-  unlockSeasonalBackground,
   shouldShowEventStartPopup,
-  markEventStartPopupShown,
   shouldShowEventEndPopup,
   hasNewSeasonalBackgrounds,
-  markEventEndPopupShown,
-  checkAndResetSeasonalBackground,
-  isSeasonalBackgroundUsable,
-  clearEventData,
   checkForNewlyPurchasableSeasonalBackgrounds,
   updateKnownSeasonalPurchasableBackgrounds
 } from './logic/eventManager.js';
@@ -3859,20 +3852,14 @@ class KopfnussApp {
     showScreen('challenges');
     
     // Check for seasonal event popups first (before streak popups)
-    // Handle event end popup first (background reset), then event start popup
+    // Handle event end popup before any event start popup
     const eventEndResult = shouldShowEventEndPopup();
-    const backgroundResetResult = checkAndResetSeasonalBackground();
-    
-    // Apply the default background if a seasonal background was reset
-    if (backgroundResetResult.wasReset) {
-      applySelectedBackground();
-    }
     
     // Chain of popups: event end -> event start -> streak
     const showEventEndPopupIfNeeded = () => {
       if (eventEndResult.shouldShow) {
         setTimeout(() => {
-          showEventEndPopup(eventEndResult.event, backgroundResetResult.wasReset, () => {
+          showEventEndPopup(eventEndResult.event, () => {
             showEventStartPopupIfNeeded();
           });
         }, ANIMATION_TIMING.INITIAL_POPUP_DELAY);

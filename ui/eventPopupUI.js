@@ -6,15 +6,15 @@ import {
   getDaysUntilEventEnd,
   getSeasonalCurrency,
   getSeasonalTaskCount,
+  getSeasonalEventProgress,
   markEventStartPopupShown,
-  markEventEndPopupShown,
-  clearEventData
+  markEventEndPopupShown
 } from '../logic/eventManager.js';
 import { createConfettiEffect, removeConfettiPieces, processPopupQueue } from '../logic/popupManager.js';
 
 /**
  * Show seasonal event start popup
- * Displayed on first app launch when a new event becomes active
+ * Displayed once during each event occurrence
  * @param {Function} onClose - Callback when popup closes
  */
 export function showEventStartPopup(onClose = null) {
@@ -26,6 +26,13 @@ export function showEventStartPopup(onClose = null) {
   
   const daysRemaining = getDaysUntilEventEnd();
   const dayText = daysRemaining === 1 ? 'Tag' : 'Tage';
+  const progress = getSeasonalEventProgress(activeEvent.id);
+  const hasExistingProgress = progress.currency > 0 ||
+    progress.taskCount > 0 ||
+    progress.unlockedBackgrounds.length > 0;
+  const resumeMessage = hasExistingProgress
+    ? `<p class="event-resume-info">Dein gespeicherter Fortschritt wird fortgesetzt: ${progress.currency} ${activeEvent.currencyName}, ${progress.taskCount} Aufgaben und ${progress.unlockedBackgrounds.length} freigeschaltete Hintergründe.</p>`
+    : '';
   
   const overlay = document.createElement('div');
   overlay.className = 'popup-overlay event-popup-overlay';
@@ -41,6 +48,7 @@ export function showEventStartPopup(onClose = null) {
     <div class="event-info-section">
       <p class="event-how-to">Schließe Super Challenges ab, um <strong>${activeEvent.currencyName}</strong> zu sammeln!</p>
       <p class="event-unlock-info">Schalte besondere saisonale Hintergründe frei!</p>
+      ${resumeMessage}
     </div>
     <div class="event-end-date">
       <span>⏰ Noch <strong>${daysRemaining} ${dayText}</strong></span>
@@ -126,20 +134,15 @@ export function showEventInfoPopup() {
 
 /**
  * Show seasonal event end popup
- * Displayed on first app launch after an event ends
+ * Displayed once during the week after an event occurrence ends
  * @param {Object} event - The event that ended
- * @param {boolean} backgroundWasReset - Whether a seasonal background was reset
  * @param {Function} onClose - Callback when popup closes
  */
-export function showEventEndPopup(event, backgroundWasReset = false, onClose = null) {
+export function showEventEndPopup(event, onClose = null) {
   if (!event) {
     if (onClose) onClose();
     return;
   }
-  
-  // Clear all seasonal data for this event (currency, tasks, unlocked backgrounds)
-  // This ensures the player must earn everything again next time the event occurs
-  clearEventData(event.id);
   
   const overlay = document.createElement('div');
   overlay.className = 'popup-overlay event-popup-overlay';
@@ -148,21 +151,14 @@ export function showEventEndPopup(event, backgroundWasReset = false, onClose = n
   const popupCard = document.createElement('div');
   popupCard.className = 'popup-card event-popup-card event-end-card';
   
-  let backgroundResetText = '';
-  if (backgroundWasReset) {
-    backgroundResetText = '<p class="event-background-reset">Dein saisonaler Hintergrund wurde auf den Standard zurückgesetzt.</p>';
-  }
-  
   popupCard.innerHTML = `
     <div class="event-emoticon-large">${event.emoticon}</div>
     <h2>${event.name}-Event beendet</h2>
     <p class="event-end-info">Das ${event.name}-Event ist vorbei!</p>
     <div class="event-end-details">
-      <p>• Deine ${event.currencyName} wurden entfernt</p>
-      <p>• Saisonale Hintergründe sind nicht mehr verfügbar</p>
-      ${backgroundResetText}
+      <p>Deine freigeschalteten Hintergründe behältst du für immer.</p>
+      <p>Deine ${event.currencyName} und dein Fortschritt bleiben gespeichert. Beim nächsten ${event.name}-Event geht es genau hier weiter!</p>
     </div>
-    <p class="event-next-time">Bis zum nächsten Mal!</p>
     <button id="event-end-close-button" class="btn-primary">OK</button>
   `;
   
@@ -171,7 +167,7 @@ export function showEventEndPopup(event, backgroundWasReset = false, onClose = n
   
   const closeButton = document.getElementById('event-end-close-button');
   closeButton.addEventListener('click', () => {
-    markEventEndPopupShown(event.id);
+    markEventEndPopupShown(event.id, event.occurrenceYear);
     overlay.remove();
     if (onClose && typeof onClose === 'function') {
       onClose();
