@@ -804,3 +804,11 @@ export function saveSeenSeasonalBackgrounds(backgroundIds) {
 }
 
 export { STORAGE_KEYS };
+
+export function loadLearningProfile() {
+  return loadFromStorage(getStorageKey('learning_profile'));
+}
+
+export function saveLearningProfile(profile) {
+  return saveToStorage(getStorageKey('learning_profile'), profile);
+}

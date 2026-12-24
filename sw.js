@@ -4,7 +4,7 @@
 
 // Version wird aus version.js importiert (in SW context manuell definiert)
 // Bei Updates: Version in version.js UND hier aktualisieren
-const APP_VERSION = '1.29.3';
+const APP_VERSION = '1.31.0';
 const CACHE_NAME = `kopfnuss-v${APP_VERSION}`;
 const CACHE_PREFIX = 'kopfnuss-v';
 
@@ -20,6 +20,7 @@ const urlsToCache = [
   './data/balancing_dev.json',
   './data/constants.js',
   './logic/taskGenerators.js',
+  './logic/curriculum.js', './ui/profile.js',
   './logic/challengeGenerator.js',
   './logic/challengeStateManager.js',
   './logic/taskFlow.js',

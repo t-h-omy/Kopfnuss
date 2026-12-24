@@ -4296,3 +4296,37 @@ button,
   color: var(--text-color);
   text-align: left;
 }
+
+.learning {
+  margin: auto;
+  padding: clamp(18px, 5vw, 28px);
+  border: 0;
+  border-radius: 26px;
+  width: min(94vw, 430px);
+  max-height: 92dvh;
+  color: #173853;
+  background: #fffdf6;
+  box-shadow: 0 12px 0 #183a5726, 0 20px 70px #11264944;
+  font: 16px/1.35 'Fredoka', sans-serif;
+}
+.learning::backdrop { background: #12355f9e; backdrop-filter: blur(5px); }
+.learning .school { font-size: 12px; letter-spacing: 1.6px; font-weight: 700; color: #147461; }
+.learning h2 { margin: 6px 0 16px; font-size: 24px; line-height: 1.15; }
+.learning select, .learning button {
+  font: inherit; font-weight: 700; width: 100%; padding: 12px;
+  border: 2px solid #c8dce2; border-radius: 14px; color: inherit; background: white; cursor: pointer;
+}
+.learning fieldset { border: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 7px; }
+.learning legend { font-weight: 700; margin-bottom: 7px; }
+.learning label {
+  display: flex; align-items: center; gap: 6px; background: white; cursor: pointer;
+  border-radius: 12px; border: 2px solid #dae4e8; padding: 9px; font-size: 15px;
+}
+.learning label:has(:checked) { background: #dcf8e9; border-color: #239c7a; color: #085543; }
+.learning input { width: 17px; height: 17px; accent-color: #13745c; }
+.learning p { margin: 15px 0; font-size: 14px; color: #486277; }
+.learning .go { background: #1266ae; border: none; color: white; box-shadow: 0 4px #104b7e; }
+.learning .go:disabled { opacity: .45; cursor: default; }
+.learning button[type=button] { margin-top: 10px; border: none; background: transparent; }
+.challenge-info-card h3 { overflow-wrap: anywhere; hyphens: auto; }
+.task-question { text-align: center; flex-wrap: wrap; }
