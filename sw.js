@@ -1,10 +1,10 @@
 // Service Worker für Kopfnuss PWA
 // Offline-Funktionalität und Caching mit Versionskontrolle
-// BUILD_TIMESTAMP: 2025-12-04T08:57:00Z - Forces browser to detect SW changes
+// BUILD_TIMESTAMP: 2026-12-24T20:50:00Z - Forces browser to detect SW changes
 
 // Version wird aus version.js importiert (in SW context manuell definiert)
 // Bei Updates: Version in version.js UND hier aktualisieren
-const APP_VERSION = '1.31.0';
+const APP_VERSION = '1.32.0';
 const CACHE_NAME = `kopfnuss-v${APP_VERSION}`;
 const CACHE_PREFIX = 'kopfnuss-v';
 
@@ -18,11 +18,15 @@ const urlsToCache = [
   './data/balancingLoader.js',
   './data/balancing_prod.json',
   './data/balancing_dev.json',
+  './data/backgrounds_prod.json',
+  './data/backgrounds_dev.json',
   './data/constants.js',
   './logic/taskGenerators.js',
   './logic/curriculum.js', './ui/profile.js',
   './logic/challengeGenerator.js',
   './logic/challengeStateManager.js',
+  './logic/audioBootstrap.js',
+  './logic/audioManager.js',
   './logic/taskFlow.js',
   './logic/streakManager.js',
   './logic/diamondManager.js',
@@ -31,9 +35,14 @@ const urlsToCache = [
   './logic/kopfnussTaskController.js',
   './logic/zeitChallengeTaskController.js',
   './logic/popupManager.js',
+  './logic/logging.js',
   './logic/visualEffects.js',
+  './logic/uiBridge.js',
   './logic/backgroundManager.js',
   './logic/eventManager.js',
+  './ui/eventPopupUI.js',
+  './ui/headerUI.js',
+  './ui/shopUI.js',
   './assets/celebration/challenge-node-bg-1.webp',
   './assets/celebration/challenge-node-bg-2.webp',
   './assets/celebration/challenge-node-bg-3.webp',
@@ -46,7 +55,51 @@ const urlsToCache = [
   './assets/backgrounds/02_standard/maine_coon_background_optimized.webp',
   './assets/backgrounds/02_standard/elefant_pattern_mobile.webp',
   './assets/backgrounds/02_standard/pomeranian_background_soft_optimized.webp',
-  './assets/backgrounds/02_standard/snake_jungle_background_optimized.webp'
+  './assets/backgrounds/02_standard/snake_jungle_background_optimized.webp',
+  './assets/backgrounds/seasonal-events/christmas/christmas_tree_presents_mobile.webp',
+  './assets/backgrounds/seasonal-events/christmas/cookies_optimized.webp',
+  './assets/backgrounds/seasonal-events/christmas/gingerbread_optimized.webp',
+  './assets/backgrounds/seasonal-events/christmas/gnome_silhouette_optimized.webp',
+  './assets/backgrounds/seasonal-events/christmas/ice_crystal_modern_optimized.webp',
+  './assets/backgrounds/seasonal-events/christmas/northern_lights_2_optimized.webp',
+  './assets/backgrounds/seasonal-events/christmas/origami_crane_optimized.webp',
+  './assets/backgrounds/seasonal-events/christmas/penguin_background_optimized.webp',
+  './assets/backgrounds/seasonal-events/christmas/reindeer_calf_silhouette_optimized.webp',
+  './assets/backgrounds/seasonal-events/christmas/reindeer_silhouette_optimized.webp',
+  './assets/backgrounds/seasonal-events/christmas/santa_hut_optimized.webp',
+  './assets/backgrounds/seasonal-events/christmas/snow_background_mobile_optimized.webp',
+  './assets/backgrounds/seasonal-events/christmas/snow_squirrel_optimized.webp',
+  './assets/backgrounds/seasonal-events/christmas/snowy_owl_background_optimized.webp',
+  './assets/backgrounds/seasonal-events/easter/bunnies_q92.webp',
+  './assets/backgrounds/seasonal-events/easter/easter_cutout.webp',
+  './assets/backgrounds/seasonal-events/easter/easter_soft_clay.webp',
+  './assets/backgrounds/seasonal-events/easter/easter_watercolor.webp',
+  './assets/backgrounds/seasonal-events/easter/eggs_q88.webp',
+  './assets/backgrounds/seasonal-events/easter/forest_bg_optimized.webp',
+  './assets/backgrounds/seasonal-events/easter/paper_cutout_optimized.webp',
+  './assets/backgrounds/seasonal-events/easter/soft_gradient_shapes_optimized.webp',
+  './assets/backgrounds/seasonal-events/new-years/confetti_optimized.webp',
+  './assets/backgrounds/seasonal-events/new-years/lucky_symbols_optimized.webp',
+  './assets/backgrounds/seasonal-events/new-years/silvester_fireworks_optimized.webp',
+  './assets/backgrounds/seasonal-events/summer-vacation/butterflies.webp',
+  './assets/backgrounds/seasonal-events/summer-vacation/cartoon_outline.webp',
+  './assets/backgrounds/seasonal-events/summer-vacation/cat.webp',
+  './assets/backgrounds/seasonal-events/summer-vacation/flamingo.webp',
+  './assets/backgrounds/seasonal-events/summer-vacation/icecream_pattern.webp',
+  './assets/backgrounds/seasonal-events/summer-vacation/ladybug.webp',
+  './assets/backgrounds/seasonal-events/summer-vacation/poolscene.webp',
+  './assets/backgrounds/seasonal-events/summer-vacation/puma_sleeping.webp',
+  './assets/backgrounds/seasonal-events/summer-vacation/savanna.webp',
+  './assets/backgrounds/seasonal-events/summer-vacation/soft_gradient_shapes.webp',
+  './assets/backgrounds/seasonal-events/summer-vacation/street_chalk.webp',
+  './assets/backgrounds/seasonal-events/summer-vacation/summer_fruits_glass_pattern.webp',
+  './assets/backgrounds/seasonal-events/summer-vacation/watermelon_pattern.webp',
+  './assets/backgrounds/seasonal-events/valentines/neon_hearts.webp',
+  './assets/backgrounds/seasonal-events/valentines/origami_heart.webp',
+  './assets/backgrounds/seasonal-events/valentines/pixel_hearts_mobile.webp',
+  './assets/backgrounds/seasonal-events/valentines/pixelated_hearts.webp',
+  './assets/backgrounds/seasonal-events/valentines/rose_pond.webp',
+  './assets/backgrounds/seasonal-events/valentines/sunset_hearts.webp'
 ];
 
 /**

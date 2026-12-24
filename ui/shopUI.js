@@ -19,7 +19,8 @@ import {
 import {
   getActiveEvent,
   getSeasonalCurrency,
-  getAllActiveSeasonalBackgrounds,
+  getSeasonalBackgroundsForShop,
+  selectSeasonalBackground,
   unlockSeasonalBackground,
   updateKnownSeasonalPurchasableBackgrounds,
   getNextEvent,
@@ -28,7 +29,6 @@ import {
 } from '../logic/eventManager.js';
 import { loadDiamonds } from '../logic/diamondManager.js';
 import { 
-  saveSelectedBackground as saveSelectedBackgroundToStorage,
   markShopOpenedWithNewBackgrounds,
   loadStreakStones,
   saveStreakStones
@@ -64,7 +64,7 @@ export function showBackgroundShopPopup(scrollToBackgroundId = null, initialTab 
   // Get seasonal event info
   const activeEvent = getActiveEvent();
   const seasonalCurrency = activeEvent ? getSeasonalCurrency() : 0;
-  const seasonalBackgrounds = activeEvent ? getAllActiveSeasonalBackgrounds() : [];
+  const seasonalBackgrounds = getSeasonalBackgroundsForShop();
   
   // Create popup overlay
   const overlay = document.createElement('div');
@@ -286,67 +286,84 @@ export function showBackgroundShopPopup(scrollToBackgroundId = null, initialTab 
   
   // Build Seasonal Tab content
   let seasonalTabContentHtml = '';
-  if (activeEvent && seasonalBackgrounds.length > 0) {
-    // Event is active - show seasonal backgrounds
-    seasonalTabContentHtml = `
-      <div class="seasonal-backgrounds-section">
-        <h3 class="seasonal-section-title">${activeEvent.emoticon} ${activeEvent.name}-Event</h3>
-        <div class="seasonal-backgrounds-grid">
-    `;
-    
+  if (seasonalBackgrounds.length > 0) {
+    const backgroundsByEvent = new Map();
     seasonalBackgrounds.forEach(bg => {
-      const isUnlocked = bg.isUnlocked;
-      const canAfford = bg.canAfford;
-      const hasEnoughTasks = bg.hasEnoughTasks;
-      const isActive = selectedBg.id === bg.id;
-      
-      let tileClass = 'background-tile seasonal-tile';
-      let costHtml = '';
-      let statusHtml = '';
-      let lockIcon = '';
-      let newBadge = '';
-      
-      if (isActive) {
-        tileClass += ' state-active selected';
-        costHtml = '<span class="background-cost">✓ Aktiv</span>';
-        statusHtml = '<div class="background-selected-badge">Aktiv</div>';
-      } else if (isUnlocked) {
-        tileClass += ' state-unlocked unlocked';
-        costHtml = '<span class="background-cost">✓ Freigeschaltet</span>';
-      } else if (!hasEnoughTasks) {
-        tileClass += ' state-locked locked';
-        const tasksText = bg.tasksRemaining === 1 ? 'Aufgabe' : 'Aufgaben';
-        costHtml = `<span class="background-cost background-locked-text">Noch ${bg.tasksRemaining} ${tasksText} nötig</span>`;
-        lockIcon = '<div class="background-lock-icon">🔒</div>';
-      } else {
-        tileClass += ' state-purchasable purchasable seasonal-purchasable';
-        costHtml = `<span class="background-cost">${activeEvent.emoticon} ${bg.cost}</span>`;
-        // Add NEW badge for newly purchasable seasonal backgrounds
-        if (bg.isNewlyPurchasable) {
-          newBadge = '<div class="background-new-badge">NEU</div>';
-        }
+      if (!backgroundsByEvent.has(bg.eventId)) {
+        backgroundsByEvent.set(bg.eventId, []);
       }
-      
+      backgroundsByEvent.get(bg.eventId).push(bg);
+    });
+
+    const eventGroups = [...backgroundsByEvent.entries()].sort(([eventIdA], [eventIdB]) => {
+      if (eventIdA === activeEvent?.id) return -1;
+      if (eventIdB === activeEvent?.id) return 1;
+      return backgroundsByEvent.get(eventIdA)[0].eventName.localeCompare(
+        backgroundsByEvent.get(eventIdB)[0].eventName,
+        DATE_FORMAT_LOCALE
+      );
+    });
+
+    eventGroups.forEach(([, eventBackgrounds]) => {
+      const eventInfo = eventBackgrounds[0];
       seasonalTabContentHtml += `
-        <div class="${tileClass}" data-bg-id="${bg.id}" data-is-seasonal="true">
-          <img src="./assets/${bg.file}" alt="${bg.name}" class="background-preview">
-          ${lockIcon}
-          ${statusHtml}
-          ${newBadge}
-          <div class="background-info">
-            <div class="background-name">${bg.name}</div>
-            ${costHtml}
+        <div class="seasonal-backgrounds-section">
+          <h3 class="seasonal-section-title">${eventInfo.eventEmoticon} ${eventInfo.eventName}-Event</h3>
+          <div class="seasonal-backgrounds-grid">
+      `;
+
+      eventBackgrounds.forEach(bg => {
+        const isUnlocked = bg.isUnlocked;
+        const hasEnoughTasks = bg.hasEnoughTasks;
+        const isActive = selectedBg.id === bg.id;
+
+        let tileClass = 'background-tile seasonal-tile';
+        let costHtml = '';
+        let statusHtml = '';
+        let lockIcon = '';
+        let newBadge = '';
+
+        if (isActive) {
+          tileClass += ' state-active selected';
+          costHtml = '<span class="background-cost">✓ Aktiv</span>';
+          statusHtml = '<div class="background-selected-badge">Aktiv</div>';
+        } else if (isUnlocked) {
+          tileClass += ' state-unlocked unlocked';
+          costHtml = '<span class="background-cost">✓ Freigeschaltet</span>';
+        } else if (!hasEnoughTasks) {
+          tileClass += ' state-locked locked';
+          const tasksText = bg.tasksRemaining === 1 ? 'Aufgabe' : 'Aufgaben';
+          costHtml = `<span class="background-cost background-locked-text">Noch ${bg.tasksRemaining} ${tasksText} nötig</span>`;
+          lockIcon = '<div class="background-lock-icon">🔒</div>';
+        } else {
+          tileClass += ' state-purchasable purchasable seasonal-purchasable';
+          costHtml = `<span class="background-cost">${bg.eventEmoticon} ${bg.cost} ${bg.currencyName}</span>`;
+          if (bg.isNewlyPurchasable) {
+            newBadge = '<div class="background-new-badge">NEU</div>';
+          }
+        }
+
+        seasonalTabContentHtml += `
+          <div class="${tileClass}" data-bg-id="${bg.id}" data-is-seasonal="true">
+            <img src="./assets/${bg.file}" alt="${bg.name}" class="background-preview">
+            ${lockIcon}
+            ${statusHtml}
+            ${newBadge}
+            <div class="background-info">
+              <div class="background-name">${bg.name}</div>
+              ${costHtml}
+            </div>
+          </div>
+        `;
+      });
+
+      seasonalTabContentHtml += `
           </div>
         </div>
       `;
     });
-    
-    seasonalTabContentHtml += `
-        </div>
-      </div>
-    `;
   } else {
-    // No event active - show empty state
+    // No active event backgrounds or previously unlocked seasonal backgrounds
     const nextEventInfo = getNextEvent();
     let nextEventMessage = '';
     
@@ -363,7 +380,7 @@ export function showBackgroundShopPopup(scrollToBackgroundId = null, initialTab 
     seasonalTabContentHtml = `
       <div class="seasonal-empty-state">
         <div class="seasonal-empty-icon">🎪</div>
-        <p class="seasonal-empty-message">Derzeit läuft kein Event.</p>
+        <p class="seasonal-empty-message">${activeEvent ? 'Für dieses Event sind keine Hintergründe verfügbar.' : 'Derzeit läuft kein Event und du hast noch keine Event-Hintergründe freigeschaltet.'}</p>
         ${nextEventMessage}
       </div>
     `;
@@ -647,7 +664,7 @@ function handleBackgroundTileClick(bgId) {
  * @param {string} bgId - The ID of the seasonal background
  */
 function handleSeasonalBackgroundTileClick(bgId) {
-  const seasonalBackgrounds = getAllActiveSeasonalBackgrounds();
+  const seasonalBackgrounds = getSeasonalBackgroundsForShop();
   const bg = seasonalBackgrounds.find(b => b.id === bgId);
   if (!bg) return;
   
@@ -865,7 +882,7 @@ function showSeasonalBackgroundSelectConfirmPopup(background) {
     <h2>Hintergrund wählen?</h2>
     <img src="./assets/${background.file}" alt="${background.name}" class="background-confirm-preview">
     <p><strong>${background.name}</strong></p>
-    <p class="seasonal-warning">⚠️ Dieser Hintergrund ist nur während des Events verfügbar.</p>
+    <p class="seasonal-warning">Diesen freigeschalteten Hintergrund kannst du dauerhaft verwenden.</p>
     <div class="background-confirm-buttons">
       <button id="confirm-seasonal-select-button" class="btn-primary">Ja</button>
       <button id="cancel-seasonal-select-button" class="btn-secondary">Nein</button>
@@ -880,11 +897,12 @@ function showSeasonalBackgroundSelectConfirmPopup(background) {
   
   if (confirmBtn) {
     confirmBtn.addEventListener('click', () => {
-      saveSelectedBackgroundToStorage(background.id);
-      applySeasonalBackground(background);
-      
+      const result = selectSeasonalBackground(background.id);
       overlay.remove();
-      refreshShopUI();
+      if (result.success) {
+        applySeasonalBackground(result.background);
+        refreshShopUI();
+      }
     });
   }
   
@@ -918,7 +936,7 @@ function showSeasonalBackgroundUnlockConfirmPopup(background) {
       <span>${activeEvent.emoticon}</span>
       <span>${background.cost} ${activeEvent.currencyName}</span>
     </div>
-    <p class="seasonal-warning">⚠️ Dieser Hintergrund ist nur während des Events verfügbar.</p>
+    <p class="seasonal-warning">Der freigeschaltete Hintergrund gehört dir dauerhaft.</p>
     <div class="background-confirm-buttons">
       <button id="confirm-seasonal-unlock-button" class="btn-primary">Freischalten</button>
       <button id="cancel-seasonal-unlock-button" class="btn-secondary">Abbrechen</button>

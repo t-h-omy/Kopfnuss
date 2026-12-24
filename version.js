@@ -10,7 +10,7 @@
  */
 export const VERSION = {
   major: 1,
-  minor: 31,
+  minor: 32,
   patch: 0,
   get string() {
     return `${this.major}.${this.minor}.${this.patch}`;
@@ -23,7 +23,7 @@ export const VERSION = {
 /**
  * Release date
  */
-export const RELEASE_DATE = '2025-12-14';
+export const RELEASE_DATE = '2026-12-24';
 
 /**
  * Build information
