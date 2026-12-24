@@ -1,3 +1,5 @@
+import { editProfile, currentProfile } from './ui/profile.js';
+import { syncLearningProfile } from './logic/challengeGenerator.js';
 // Kopfnuss - Main Application Entry Point
 // Routing und App-Initialisierung
 
@@ -306,9 +308,10 @@ if ('serviceWorker' in navigator) {
   
   // Listen for controller change (when new SW takes over)
   // This ensures the page reloads if the SW was updated while the page was open
+  const hadController = Boolean(navigator.serviceWorker.controller);
   let refreshing = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (refreshing) return;
+    if (!hadController || refreshing) return;
     refreshing = true;
     logDebug('ServiceWorker Controller gewechselt, lade Seite neu...');
     window.location.reload();
@@ -2815,6 +2818,7 @@ function showSettingsPopup() {
   popupCard.innerHTML = `
     <h2>⚙️ Einstellungen</h2>
     <div class="settings-actions">
+      <button id="edit-profile" class="btn-settings">🎓 Klasse ${currentProfile()?.grade} · Themen ändern</button>
       <div class="audio-settings-section">
         <div class="audio-settings-row">
           <span class="audio-settings-label">🔊 Sound:</span>
@@ -2848,6 +2852,13 @@ function showSettingsPopup() {
   document.body.appendChild(overlay);
   
   // Add event listeners
+  document.getElementById('edit-profile').onclick = () => {
+    closeSettingsPopup();
+    editProfile(() => {
+      syncLearningProfile();
+      showScreen('challenges');
+    });
+  };
   const closeBtn = document.getElementById('close-settings-button');
   const regenerateBtn = document.getElementById('regenerate-challenges-button');
   const resetBtn = document.getElementById('reset-all-data-button');
@@ -3811,7 +3822,15 @@ class KopfnussApp {
     
     this.setupRoutes();
     this.setupEventListeners();
-    this.loadInitialRoute();
+    const start = () => {
+      syncLearningProfile();
+      this.loadInitialRoute();
+    };
+    if (currentProfile()) start();
+    else {
+      SplashScreenManager.markAppReady();
+      editProfile(start);
+    }
   }
   
   setupRoutes() {
