@@ -280,7 +280,8 @@ function displayCurrentTask() {
   // Update question display
   const questionElement = document.getElementById('task-question');
   if (questionElement) {
-    questionElement.textContent = `${currentTask.question} = ?`;
+    const { question } = currentTask;
+    questionElement.textContent = question.includes('?') ? question : `${question} = ?`;
   }
   
   // Update progress bar (visual segments instead of text)

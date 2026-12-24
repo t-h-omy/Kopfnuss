@@ -1,3 +1,5 @@
+import { normalizeProfile, practiceTasks, topics } from './curriculum.js';
+import { loadLearningProfile } from './storageManager.js';
 // Kopfnuss - Challenge Generator
 // Generates and manages daily challenges
 
@@ -84,6 +86,9 @@ function generateTasksForChallenge(operationType, count = CONFIG.TASKS_PER_CHALL
  * @returns {Challenge} Challenge object
  */
 function createChallenge(operationType, index, isSuperChallenge = false) {
+  const profile = normalizeProfile(loadLearningProfile());
+  const mixed = operationType === 'mixed';
+  const [name, icon] = topics[operationType] || ['Themenmix', '±'];
   // Determine initial state based on index and super challenge status
   let state;
   if (index === 0) {
@@ -95,10 +100,16 @@ function createChallenge(operationType, index, isSuperChallenge = false) {
   return {
     id: `challenge_${index}_${operationType}`,
     type: operationType,
-    name: CHALLENGE_TYPES[operationType].name,
-    icon: CHALLENGE_TYPES[operationType].icon,
-    difficulty: CHALLENGE_TYPES[operationType].difficulty,
-    tasks: generateTasksForChallenge(operationType),
+    ...(profile ? {
+      profileKey: JSON.stringify(profile),
+      name, icon, difficulty: 'medium',
+      tasks: practiceTasks(mixed ? profile.topics : [operationType], CONFIG.TASKS_PER_CHALLENGE)
+    } : {
+      name: CHALLENGE_TYPES[operationType].name,
+      icon: CHALLENGE_TYPES[operationType].icon,
+      difficulty: CHALLENGE_TYPES[operationType].difficulty,
+      tasks: generateTasksForChallenge(operationType),
+    }),
     state: state,
     errors: 0,
     currentTaskIndex: 0,
@@ -143,7 +154,11 @@ export function generateDailyChallenges() {
   
   // Shuffle all challenge types and pick first 5
   shuffleArray(allChallengeTypes);
-  const selectedTypes = allChallengeTypes.slice(0, 5);
+  const profile = normalizeProfile(loadLearningProfile());
+  const selectedTypes = profile ? shuffleArray([...profile.topics]).slice(0, 4) : allChallengeTypes.slice(0, 5);
+  while (selectedTypes.length < 5) {
+    selectedTypes.push(profile.topics.length > 1 ? 'mixed' : profile.topics[0]);
+  }
   
   // Determine if a super challenge should spawn based on configured chance (default 25%)
   const spawnSuperChallenge = Math.random() < CONFIG.SUPER_CHALLENGE_SPAWN_CHANCE;
@@ -360,6 +375,8 @@ export function getChallengeStats() {
 function generateKopfnussTasksForChallenge(count = CONFIG.KOPFNUSS_TASK_COUNT) {
   // Validate task count with fallback
   const taskCount = Number(count) || 5;
+  const profile = normalizeProfile(loadLearningProfile());
+  if (profile) return practiceTasks(profile.topics, taskCount, true);
   const tasks = [];
   for (let i = 0; i < taskCount; i++) {
     tasks.push(generateKopfnussTask());
@@ -389,6 +406,7 @@ function createKopfnussChallenge(spawned) {
   return {
     state: KOPFNUSS_STATE.AVAILABLE,
     spawned: true,
+    profileKey: JSON.stringify(normalizeProfile(loadLearningProfile())),
     tasks: generateKopfnussTasksForChallenge(),
     errors: 0,
     currentTaskIndex: 0,
@@ -573,6 +591,8 @@ export function regenerateKopfnussChallenge(forceSpawn = true) {
 function generateZeitChallengeTasksForChallenge(count = CONFIG.ZEIT_CHALLENGE_TASK_COUNT) {
   // Validate task count with fallback
   const taskCount = Number(count) || 8;
+  const profile = normalizeProfile(loadLearningProfile());
+  if (profile) return practiceTasks(profile.topics, taskCount, false);
   const tasks = [];
   for (let i = 0; i < taskCount; i++) {
     // Use normal difficulty mixed tasks (not Kopfnuss difficulty)
@@ -604,6 +624,7 @@ function createZeitChallenge(spawned) {
   return {
     state: ZEIT_CHALLENGE_STATE.AVAILABLE,
     spawned: true,
+    profileKey: JSON.stringify(normalizeProfile(loadLearningProfile())),
     tasks: generateZeitChallengeTasksForChallenge(),
     errors: 0,
     currentTaskIndex: 0,
@@ -797,4 +818,30 @@ export function regenerateZeitChallenge(forceSpawn = true) {
     saveKopfnussChallenge(kopfnuss, today);
   }
   return zeit;
+}
+
+// Refresh only unfinished rounds. Preserve IDs, unlocks, attempts and rewards.
+export function syncLearningProfile() {
+  const profile = normalizeProfile(loadLearningProfile());
+  if (!profile) return;
+  const key = JSON.stringify(profile);
+  const daily = loadChallenges();
+  if (daily?.some(c => c.profileKey !== key && !c.state.endsWith('completed'))) {
+    const fresh = generateDailyChallenges();
+    daily.forEach((c,i) => {
+      if (c.state.endsWith('completed') || c.profileKey === key) return;
+      const {type,name,icon,difficulty,tasks} = fresh[i];
+      Object.assign(c, {type,name,icon,difficulty,tasks,profileKey:key});
+    });
+    saveChallenges(daily);
+  }
+  for (const [load,save,generate] of [
+    [loadKopfnussChallenge, saveKopfnussChallenge, generateKopfnussTasksForChallenge],
+    [loadZeitChallenge, saveZeitChallenge, generateZeitChallengeTasksForChallenge]
+  ]) {
+    const c = load();
+    if (c?.spawned && c.state !== 'completed' && c.profileKey !== key) {
+      save({...c, tasks:generate(), profileKey:key});
+    }
+  }
 }
