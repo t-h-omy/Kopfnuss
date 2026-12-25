@@ -129,13 +129,59 @@ import {
 import { logDebug, logInfo, logError } from './logic/logging.js';
 import {
   exportBackup,
-  importBackup,
-  restoreSaveGame,
   updateLatestSaveForAction,
   ensureInitialSave,
   getLatestSaveGame,
-  getLastSuccessfulSaveTime
+  getLastSuccessfulSaveTime,
+  getSaveGames,
+  shouldShowBackupReminder,
+  postponeBackupReminder,
+  markBackupExported,
+  clearSaveGameData,
+  hasValidCurrentProgress,
+  recordCompletionSnapshot
 } from './logic/saveGameManager.js';
+import {
+  openLocalSaveRecovery,
+  openSaveGameMenu,
+  showBackupReminder
+} from './ui/saveGameUI.js';
+
+let backupReminderShownThisSession = false;
+
+function queueBackupReminder() {
+  if (backupReminderShownThisSession || !shouldShowBackupReminder()) return;
+  queuePopup(() => {
+    if (backupReminderShownThisSession || !shouldShowBackupReminder()) {
+      processPopupQueue();
+      return;
+    }
+    backupReminderShownThisSession = true;
+    showBackupReminder({
+      onPostpone: () => postponeBackupReminder(),
+      onExport: async () => {
+        try {
+          const result = await exportBackup();
+          if (result.status === 'download-started') {
+            markBackupExported();
+            return true;
+          }
+        } catch (error) {
+          logError('Backup reminder export failed:', error);
+        }
+        return false;
+      }
+    });
+  }, {
+    key: 'backup-reminder',
+    priority: -100,
+    shouldShow: () => !backupReminderShownThisSession &&
+      shouldShowBackupReminder() &&
+      getScreenState().currentScreen === 'challenges' &&
+      !document.querySelector('.task-screen') &&
+      !document.querySelector('.popup-overlay:not(#savegame-ui-overlay)')
+  });
+}
 
 /**
  * Splash Screen Manager
@@ -402,6 +448,14 @@ function loadChallengesScreen(container) {
   // After all popups close, scroll to the current unlocked challenge or reward button
   if (screenState.returningFromTaskScreen) {
     setScreenState({ returningFromTaskScreen: false });
+    const saveCompletedChallenge = () => {
+      const completed = challenges[justCompletedChallengeIndex];
+      if (!completed || !String(completed.state).includes('completed')) return;
+      recordCompletionSnapshot({
+        type: completed.isSuperChallenge ? 'super' : 'standard',
+        runId: `${completed.id}:${completed.completedAt || completed.startedAt || 'completed'}`
+      });
+    };
     
     // Check for super challenge result
     const showSuperChallengeSuccess = screenState.superChallengeResult && screenState.superChallengeResult.success;
@@ -450,6 +504,8 @@ function loadChallengesScreen(container) {
           scrollToAndHighlightChallenge(unlockedIdx);
         }
       }
+      saveCompletedChallenge();
+      queueBackupReminder();
     };
     
     // Queue popups: super challenge result first, then unfrozen, then diamond, then streak, then background unlock
@@ -496,6 +552,9 @@ function loadChallengesScreen(container) {
         chain = () => popup(nextInChain);
       }
       chain();
+    } else {
+      saveCompletedChallenge();
+      queueBackupReminder();
     }
   }
   
@@ -510,9 +569,15 @@ function loadChallengesScreen(container) {
     kopfnussChallengeResult = null; // Reset the flag
     
     if (showKopfnussSuccess && storedKopfnussResult.reward) {
-      showKopfnussSuccessPopup(storedKopfnussResult.reward);
+      showKopfnussSuccessPopup(storedKopfnussResult.reward, () => {
+        const completed = getTodaysKopfnussChallenge();
+        recordCompletionSnapshot({ type: 'kopfnuss', runId: completed?.completedAt || completed?.startedAt });
+        queueBackupReminder();
+      });
     } else if (showKopfnussFailure) {
-      showKopfnussFailurePopup();
+      showKopfnussFailurePopup(queueBackupReminder);
+    } else {
+      queueBackupReminder();
     }
   }
   
@@ -527,9 +592,11 @@ function loadChallengesScreen(container) {
     zeitChallengeResult = null; // Reset the flag
     
     if (showZeitSuccess && storedZeitResult.reward) {
-      showZeitChallengeSuccessPopup(storedZeitResult.reward);
+      showZeitChallengeSuccessPopup(storedZeitResult.reward, queueBackupReminder);
     } else if (showZeitFailure) {
-      showZeitChallengeFailurePopup();
+      showZeitChallengeFailurePopup(queueBackupReminder);
+    } else {
+      queueBackupReminder();
     }
   }
   
@@ -1372,7 +1439,6 @@ function showRewardPopup() {
     
     // Award the diamond when user confirms
     addDiamonds(1);
-    updateLatestSaveForAction('daily-reward');
     
     // Update diamond display in header
     updateHeaderDiamondsDisplay();
@@ -1382,9 +1448,11 @@ function showRewardPopup() {
     
     // Generate new challenges
     resetChallenges();
+    updateLatestSaveForAction('daily-reward');
     
     // Refresh challenges screen
     showScreen('challenges');
+    queueBackupReminder();
   });
 }
 
@@ -2831,9 +2899,7 @@ function showSettingsPopup() {
           </div>
         </div>
       </div>
-      <button id="export-savegame-button" class="btn-settings">💾 Spielstand exportieren</button>
-      <button id="import-savegame-button" class="btn-settings">📥 Spielstand importieren</button>
-      <input id="import-savegame-file" type="file" accept="application/json,.json" hidden>
+      <button id="savegame-menu-button" class="btn-settings">💾 Spielstand</button>
       <div class="dev-mode-section">
         <div class="dev-mode-row">
           <span class="dev-mode-label">🔧 Dev-Mode:</span>
@@ -2871,39 +2937,20 @@ function showSettingsPopup() {
   const resetBtn = document.getElementById('reset-all-data-button');
   const devModeToggle = document.getElementById('dev-mode-toggle');
   const audioToggle = document.getElementById('audio-toggle');
-  const exportSavegameButton = document.getElementById('export-savegame-button');
-  const importSavegameButton = document.getElementById('import-savegame-button');
-  const importSavegameFile = document.getElementById('import-savegame-file');
+  const savegameMenuButton = document.getElementById('savegame-menu-button');
   
   if (closeBtn) closeBtn.addEventListener('click', closeSettingsPopup);
   if (regenerateBtn) regenerateBtn.addEventListener('click', handleRegenerateChallenges);
   if (resetBtn) resetBtn.addEventListener('click', handleResetAllData);
   if (devModeToggle) devModeToggle.addEventListener('click', handleDevModeToggle);
   if (audioToggle) audioToggle.addEventListener('click', handleAudioToggle);
-  if (exportSavegameButton) exportSavegameButton.addEventListener('click', () => {
-    exportBackup().catch(error => logError('Export failed:', error));
-  });
-  if (importSavegameButton && importSavegameFile) {
-    importSavegameButton.addEventListener('click', () => importSavegameFile.click());
-    importSavegameFile.addEventListener('change', async () => {
-      const file = importSavegameFile.files?.[0];
-      if (!file) return;
-      const result = await importBackup(file);
-      if (!result.success) {
-        alert(`Import fehlgeschlagen: ${result.reason}`);
-        return;
-      }
-      const choices = result.saves.map((entry, index) =>
-        `${index + 1}: ${entry.preview.totalTasksCompleted} Aufgaben, ${entry.preview.diamonds} 💎, ${entry.preview.updatedAt}`
-      ).join('\n');
-      const selection = prompt(`Wähle einen Stand (1-${result.saves.length}):\n${choices}`);
-      const index = Number(selection) - 1;
-      if (!Number.isInteger(index) || index < 0 || index >= result.saves.length) return;
-      if (!confirm('Ausgewählten Spielstand wirklich wiederherstellen?')) return;
-      const restored = await restoreSaveGame(result.saves[index].saveGame);
-      if (!restored.success) alert(`Wiederherstellung fehlgeschlagen: ${restored.reason}`);
-      else window.location.reload();
-    });
+  if (savegameMenuButton) {
+    getLatestSaveGame().then(save => {
+      if (save) savegameMenuButton.textContent = `💾 Spielstand · ${new Date(save.updatedAt).toLocaleString('de-DE')}`;
+    }).catch(() => {});
+    savegameMenuButton.addEventListener('click', () => openSaveGameMenu({
+      onRestored: () => window.location.reload()
+    }));
   }
   
   // Add dev settings event listeners if in dev mode
@@ -3736,10 +3783,15 @@ function showResetConfirmationPopup() {
   // Create popup card
   const popupCard = document.createElement('div');
   popupCard.className = 'popup-card confirmation-popup-card';
+  let resetArchiveEntries = [];
+  getSaveGames().then(entries => { resetArchiveEntries = entries; }).catch(() => {});
   
   popupCard.innerHTML = `
     <h2>⚠️ Achtung</h2>
     <p>Willst du wirklich allen Fortschritt löschen und den Streak und alle Diamanten entfernen?</p>
+    <p>Dabei werden auch deine automatischen Speicherstände auf diesem Gerät gelöscht. Bereits heruntergeladene Backup-Dateien bleiben erhalten.</p>
+    <button id="reset-backup-button" class="btn-secondary">Vorher Backup sichern</button>
+    <p id="reset-backup-status" role="status"></p>
     <div class="confirmation-buttons">
       <button id="confirm-reset-button" class="btn-danger">Ja</button>
       <button id="cancel-reset-button" class="btn-secondary">Nein</button>
@@ -3752,9 +3804,25 @@ function showResetConfirmationPopup() {
   // Add event listeners
   const confirmBtn = document.getElementById('confirm-reset-button');
   const cancelBtn = document.getElementById('cancel-reset-button');
+  const backupBtn = document.getElementById('reset-backup-button');
   
   if (confirmBtn) confirmBtn.addEventListener('click', executeFullReset);
   if (cancelBtn) cancelBtn.addEventListener('click', closeResetConfirmationPopup);
+  if (backupBtn) backupBtn.addEventListener('click', async () => {
+    backupBtn.disabled = true;
+    const status = document.getElementById('reset-backup-status');
+    try {
+      const result = await exportBackup({ archiveEntries: resetArchiveEntries });
+      if (result.status === 'download-started') {
+        markBackupExported();
+        if (status) status.textContent = 'Download gestartet. Bewahre die Datei an einem sicheren Ort auf.';
+      } else if (status) status.textContent = 'Der Download konnte nicht gestartet werden. Der Reset wurde nicht bestätigt.';
+    } catch (_) {
+      if (status) status.textContent = 'Der Download konnte nicht gestartet werden. Der Reset wurde nicht bestätigt.';
+    } finally {
+      backupBtn.disabled = false;
+    }
+  });
 }
 
 /**
@@ -3770,21 +3838,22 @@ function closeResetConfirmationPopup() {
 /**
  * Execute full reset of all save data
  */
-function executeFullReset() {
+async function executeFullReset() {
   // Close confirmation popup
   closeResetConfirmationPopup();
-  
-  // Clear all data
-  clearAllData();
-  
-  // Generate new challenges
-  resetChallenges();
-  
-  // Apply default background after reset
+  if (!await clearSaveGameData()) {
+    alert('Die automatischen Speicherstände konnten nicht sicher gelöscht werden. Der Reset wurde abgebrochen.');
+    return;
+  }
+  if (!clearAllData()) {
+    alert('Der Spielstand konnte nicht vollständig gelöscht werden.');
+    return;
+  }
   applySelectedBackground();
-  
-  // Refresh challenges screen
-  showScreen('challenges');
+  editProfile(() => {
+    syncLearningProfile();
+    showScreen('challenges');
+  });
 }
 
 // Router Skeleton (kept for future use)
@@ -3824,7 +3893,7 @@ class KopfnussApp {
     // Apply selected background after balancing data has loaded
     // This must be called early to avoid showing default background briefly
     applySelectedBackground();
-    ensureInitialSave().catch(() => {});
+    getSaveGames().catch(() => {});
     
     // Initialize UI bridge with references to screen loading functions
     initializeUIBridge({
@@ -3862,11 +3931,39 @@ class KopfnussApp {
       syncLearningProfile();
       this.loadInitialRoute();
     };
-    if (currentProfile()) start();
-    else {
-      SplashScreenManager.markAppReady();
-      editProfile(start);
-    }
+    getSaveGames().then(async saves => {
+      const hasProfile = Boolean(currentProfile());
+      const hasProgress = hasValidCurrentProgress();
+      if ((!hasProfile || !hasProgress) && saves.length) {
+        SplashScreenManager.markAppReady();
+        openLocalSaveRecovery({
+          onRestored: () => window.location.reload(),
+          onNewGame: async () => {
+            if (!await clearSaveGameData() || !clearAllData()) {
+              alert('Die lokalen Spielstände konnten nicht vollständig gelöscht werden.');
+              return;
+            }
+            editProfile(start);
+          }
+        });
+        return;
+      }
+      if (hasProfile) {
+        await ensureInitialSave().catch(() => {});
+        start();
+      } else {
+        await ensureInitialSave().catch(() => {});
+        SplashScreenManager.markAppReady();
+        editProfile(start);
+      }
+    }).catch(error => {
+      logError('Unable to check local savegames:', error);
+      if (currentProfile()) start();
+      else {
+        SplashScreenManager.markAppReady();
+        editProfile(start);
+      }
+    });
   }
   
   setupRoutes() {

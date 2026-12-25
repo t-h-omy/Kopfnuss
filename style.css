@@ -4319,3 +4319,170 @@ button,
 .learning button[type=button] { margin-top: 10px; border: none; background: transparent; }
 .challenge-info-card h3 { overflow-wrap: anywhere; hyphens: auto; }
 .task-question { text-align: center; flex-wrap: wrap; }
+/* Savegame menus */
+.savegame-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 16px;
+  border: 0;
+  z-index: 1200;
+  color: inherit;
+  background: transparent;
+}
+
+.savegame-overlay::backdrop {
+  background: rgba(0, 0, 0, .55);
+}
+
+.savegame-card {
+  position: relative;
+  width: min(100%, 520px);
+  max-height: min(88dvh, 760px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px 20px;
+}
+
+.savegame-card h2 {
+  margin: 4px 36px 16px 0;
+}
+
+.savegame-card h3 {
+  margin: 18px 0 8px;
+}
+
+.savegame-card > p {
+  line-height: 1.5;
+}
+
+.savegame-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.savegame-actions button,
+.savegame-card > button {
+  min-height: 48px;
+  flex: 1 1 150px;
+}
+
+.savegame-list {
+  display: grid;
+  gap: 8px;
+  max-height: 36dvh;
+  overflow-y: auto;
+  margin: 12px 0;
+}
+
+.savegame-choice {
+  width: 100%;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 12px;
+}
+
+.savegame-choice.selected,
+.savegame-choice.newest {
+  border-color: rgba(76, 175, 80, .45);
+}
+
+.savegame-preview {
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(76, 175, 80, .08);
+}
+
+.savegame-preview p {
+  margin: 6px 0 0;
+  font-size: .92em;
+  line-height: 1.45;
+}
+
+.savegame-current-label {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: .78em;
+  opacity: .75;
+}
+
+.savegame-reminder-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  margin: 14px 0;
+}
+
+.savegame-reminder-toggle input {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+}
+
+.savegame-status.error {
+  color: #8b3a3a;
+}
+
+.savegame-close-button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 50%;
+  font-size: 24px;
+  background: rgba(0, 0, 0, .06);
+}
+
+.savegame-confirm-reset {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, .05);
+}
+
+.savegame-success-notice {
+  position: fixed;
+  z-index: 1300;
+  inset: auto 16px max(16px, env(safe-area-inset-bottom));
+  max-width: 440px;
+  margin: auto;
+  padding: 14px;
+  border-radius: 12px;
+  text-align: center;
+  background: #e8f5e9;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .18);
+}
+
+@media (max-width: 420px) {
+  .savegame-overlay {
+    padding: 8px;
+  }
+
+  .onboarding-import-separator {
+    margin: 8px 0;
+    text-align: center;
+    opacity: .65;
+  }
+
+  #onboarding-load-save {
+    min-height: 48px;
+    width: 100%;
+  }
+
+  .savegame-card {
+    max-height: 94dvh;
+    padding: 20px 14px;
+  }
+}

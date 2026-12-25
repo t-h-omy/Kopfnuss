@@ -17,7 +17,6 @@ import {
   incrementSeasonalTasks 
 } from './eventManager.js';
 import { incrementPackTasks } from './backgroundManager.js';
-import { recordCompletionSnapshot } from './saveGameManager.js';
 
 /**
  * Task flow state
@@ -268,11 +267,6 @@ export function completeCurrentChallenge() {
   progress.lastPlayedDate = new Date().toISOString().split('T')[0];
   
   saveProgress(progress);
-  const runId = `${challenge?.id || 'challenge'}:${challenge?.startedAt || 'unknown'}:${challenge?.completedAt || 'completion'}`;
-  recordCompletionSnapshot({
-    type: challenge?.isSuperChallenge ? 'super' : 'standard',
-    runId
-  });
   
   // Handle streak progression
   let streakUnfrozenResult = null;

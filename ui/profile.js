@@ -1,6 +1,7 @@
 import { grades, topics, normalizeProfile } from '../logic/curriculum.js';
 import { loadLearningProfile, saveLearningProfile } from '../logic/storageManager.js';
 import { updateLatestSaveForAction } from '../logic/saveGameManager.js';
+import { openSaveGameImport } from './saveGameUI.js';
 
 export const currentProfile = () => normalizeProfile(loadLearningProfile());
 
@@ -25,6 +26,7 @@ export function editProfile(onSave) {
       <p>Du kannst deine Themen jederzeit im Menü ☰ ändern. Erledigte Runden bleiben erhalten.</p>
       <div role="alert"></div>
       <button class="go" disabled>${saved ? 'Speichern' : 'Los geht’s'}</button>
+      ${saved ? '' : '<div class="onboarding-import-separator">oder</div><button type="button" class="btn-secondary" id="onboarding-load-save">📂 Spielstand laden</button>'}
       ${saved ? '<button type="button">Abbrechen</button>' : ''}
     </form>`;
   const form = dialog.querySelector('form');
@@ -47,6 +49,11 @@ export function editProfile(onSave) {
     form.onchange();
     form.querySelector('[type=button]').onclick = () => dialog.close();
   } else dialog.oncancel = event => event.preventDefault();
+  if (!saved) {
+    form.querySelector('#onboarding-load-save').addEventListener('click', () => {
+      openSaveGameImport({ onRestored: () => window.location.reload() });
+    });
+  }
   dialog.onclose = () => dialog.remove();
   form.onsubmit = event => {
     event.preventDefault();

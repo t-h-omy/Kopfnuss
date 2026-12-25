@@ -33,6 +33,7 @@ const urlsToCache = [
   './logic/storageManager.js',
   './logic/saveGameConfig.js',
   './logic/saveGameManager.js',
+  './ui/saveGameUI.js',
   './logic/taskScreenController.js',
   './logic/kopfnussTaskController.js',
   './logic/zeitChallengeTaskController.js',

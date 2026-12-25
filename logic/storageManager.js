@@ -233,6 +233,9 @@ export function loadChallenges(date = getTodayDate()) {
   return loadFromStorage(key, null);
 }
 
+export function removeChallenges(date = getTodayDate()) {
+  return removeFromStorage(STORAGE_KEYS.CHALLENGES + date);
+}
 /**
  * Save overall progress
  * @param {Object} progress - Progress object
@@ -707,6 +710,10 @@ export function loadKopfnussChallenge(date = getTodayDate()) {
   return loadFromStorage(key, null);
 }
 
+export function removeKopfnussChallenge(date = getTodayDate()) {
+  return removeFromStorage(STORAGE_KEYS.KOPFNUSS_CHALLENGE + date);
+}
+
 // ============================================
 // ZEIT-CHALLENGE STORAGE FUNCTIONS
 // ============================================
@@ -730,6 +737,10 @@ export function saveZeitChallenge(zeitState, date = getTodayDate()) {
 export function loadZeitChallenge(date = getTodayDate()) {
   const key = STORAGE_KEYS.ZEIT_CHALLENGE + date;
   return loadFromStorage(key, null);
+}
+
+export function removeZeitChallenge(date = getTodayDate()) {
+  return removeFromStorage(STORAGE_KEYS.ZEIT_CHALLENGE + date);
 }
 
 /**
