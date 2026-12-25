@@ -22,6 +22,7 @@ import { playZeitChallengeMusic, stopZeitChallengeMusic, playAnswerFeedback, pla
 import { logError } from './logging.js';
 import { updateHeaderSeasonalDisplay, updateHeaderDiamondsDisplay } from '../ui/headerUI.js';
 import { incrementPackTasks } from './backgroundManager.js';
+import { recordCompletionSnapshot } from './saveGameManager.js';
 
 let zeitState = null;
 let currentTaskIndex = 0;
@@ -30,6 +31,15 @@ let timerInterval = null;
 let timeRemaining = 0;
 let isInputDisabled = false;
 let finalCountdownStarted = false; // Track if final 10 seconds music has started
+
+function recordZeitChallengeSave() {
+  const completed = getTodaysZeitChallenge();
+  if (completed?.state !== ZEIT_CHALLENGE_STATE.COMPLETED) return;
+  recordCompletionSnapshot({
+    type: 'zeit',
+    runId: completed.completedAt || completed.startedAt
+  });
+}
 
 /**
  * Motivation phrases for Zeit-Challenge completion
@@ -428,6 +438,7 @@ function handleZeitChallengeCompletion() {
     // Update diamond display in header
     updateHeaderDiamondsDisplay();
     rewardInfo.isDiamond = true;
+    recordZeitChallengeSave();
   }
   
   // Notify main.js about the result so popup shows when returning to challenges
@@ -522,6 +533,7 @@ function handleZeitChallengeCompletion() {
           addDiamonds(rewardInfo.amount);
           // Update diamond display in header
           updateHeaderDiamondsDisplay();
+          recordZeitChallengeSave();
           rewardInfo.isDiamond = true;
           rewardInfo.pendingChoice = false;
           notifyZeitChallengeResultBridge(true, rewardInfo);
@@ -539,6 +551,7 @@ function handleZeitChallengeCompletion() {
           if (result.success) {
             updateHeaderSeasonalDisplay(result.total);
           }
+          recordZeitChallengeSave();
           rewardInfo.isDiamond = false;
           rewardInfo.pendingChoice = false;
           notifyZeitChallengeResultBridge(true, rewardInfo);
@@ -550,6 +563,7 @@ function handleZeitChallengeCompletion() {
       const backButton = document.getElementById('back-to-challenges');
       if (backButton) {
         backButton.addEventListener('click', () => {
+          recordZeitChallengeSave();
           showScreen('challenges');
         });
       }

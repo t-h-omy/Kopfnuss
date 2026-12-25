@@ -1,4 +1,4 @@
-# Kopfnuss 1.31
+# Kopfnuss 1.33
 
 Kopfrechnen für die bayerische Grundschule und das Gymnasium (G9).
 
@@ -9,6 +9,12 @@ Im entpackten Projektordner `python3 -m http.server 8000` starten und http://loc
 Beim ersten Start die Klasse wählen und mindestens ein Thema markieren. Für Klasse 1 ist „Plus bis 5“ voreingestellt. Ab Klasse 2 beginnt die Vorauswahl mit einer Wiederholung. Über ☰ → Klasse · Themen ändern kann man jederzeit Themen einzeln hinzufügen oder abwählen. Für eine gezielte Übung nur ein Thema markieren.
 
 Die Auswahl bleibt auf diesem Gerät im jeweiligen Browser gespeichert. Beim Wechsel werden offene Runden neu bestückt. Geschaffte Runden, Sterne, Streak und Diamanten bleiben erhalten. Es gibt keinen automatischen Klassenwechsel oder Freischalttermin.
+
+## Spielstände und Backups
+
+Automatische Spielstände werden lokal im Browser gespeichert; bis zu fünf Stände bleiben auf dem Gerät. Unter ☰ → **Spielstand** kannst du sie ansehen, laden oder ein JSON-Backup exportieren bzw. importieren. Auf unterstützten Browsern kann zusätzlich freiwillig ein eigener Ordner für bis zu fünf automatische Sicherungen ausgewählt werden. Datei-Backups sind wichtig, wenn du das Gerät wechselst oder Websitedaten löschst: IndexedDB und damit lokale automatische Speicherstände können beim Löschen der Websitedaten ebenfalls entfernt werden. Externe Dateien bleiben erhalten und müssen auf einem anderen Gerät gegebenenfalls manuell ausgewählt werden.
+
+Details zu Datenfeldern, Formaten, Wiederherstellung, Browsergrenzen und einem kurzen Handy-Prüfschritt stehen in [SAVEGAME_BACKUPS.md](SAVEGAME_BACKUPS.md).
 
 ## Fachlicher Umfang
 

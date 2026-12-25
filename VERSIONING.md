@@ -14,7 +14,7 @@ MAJOR.MINOR.PATCH
 - **MINOR**: Neue Features (z.B. neue Challenge-Typen)
 - **PATCH**: Bug Fixes und kleinere Verbesserungen
 
-Aktuelle Version: **1.32.0**
+Aktuelle Version: **1.33.0**
 
 ## Dateien für Versionsverwaltung
 

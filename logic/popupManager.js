@@ -8,6 +8,7 @@ import { CONFETTI_CONFIG } from '../data/constants.js';
  */
 const popupQueue = [];
 let isShowingPopup = false;
+const queuedPopupKeys = new Set();
 
 /**
  * Process next popup in queue
@@ -19,16 +20,31 @@ export function processPopupQueue() {
   }
   
   isShowingPopup = true;
-  const nextPopup = popupQueue.shift();
-  nextPopup();
+  const next = popupQueue.shift();
+  if (next.key) queuedPopupKeys.delete(next.key);
+  if (next.shouldShow && !next.shouldShow()) {
+    processPopupQueue();
+    return;
+  }
+  next.popupFn();
 }
 
 /**
  * Add popup to queue and process if not already showing
  * @param {Function} popupFn - Function that shows the popup
  */
-export function queuePopup(popupFn) {
-  popupQueue.push(popupFn);
+export function queuePopup(popupFn, options = {}) {
+  const entry = {
+    popupFn,
+    priority: Number.isFinite(options.priority) ? options.priority : 0,
+    key: options.key || null,
+    shouldShow: typeof options.shouldShow === 'function' ? options.shouldShow : null
+  };
+  if (entry.key && queuedPopupKeys.has(entry.key)) return;
+  if (entry.key) queuedPopupKeys.add(entry.key);
+  const position = popupQueue.findIndex(item => item.priority < entry.priority);
+  if (position < 0) popupQueue.push(entry);
+  else popupQueue.splice(position, 0, entry);
   if (!isShowingPopup) {
     processPopupQueue();
   }

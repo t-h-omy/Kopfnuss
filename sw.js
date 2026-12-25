@@ -1,10 +1,10 @@
 // Service Worker für Kopfnuss PWA
 // Offline-Funktionalität und Caching mit Versionskontrolle
-// BUILD_TIMESTAMP: 2026-12-24T20:50:00Z - Forces browser to detect SW changes
+// BUILD_TIMESTAMP: 2026-12-25T17:40:00Z - Forces browser to detect SW changes
 
 // Version wird aus version.js importiert (in SW context manuell definiert)
 // Bei Updates: Version in version.js UND hier aktualisieren
-const APP_VERSION = '1.32.0';
+const APP_VERSION = '1.33.0';
 const CACHE_NAME = `kopfnuss-v${APP_VERSION}`;
 const CACHE_PREFIX = 'kopfnuss-v';
 
@@ -31,6 +31,10 @@ const urlsToCache = [
   './logic/streakManager.js',
   './logic/diamondManager.js',
   './logic/storageManager.js',
+  './logic/saveGameConfig.js',
+  './logic/saveGameManager.js',
+  './logic/folderBackup.js',
+  './ui/saveGameUI.js',
   './logic/taskScreenController.js',
   './logic/kopfnussTaskController.js',
   './logic/zeitChallengeTaskController.js',
