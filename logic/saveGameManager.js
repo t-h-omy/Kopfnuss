@@ -3,6 +3,7 @@ import { SEASONAL_EVENTS, isUsingDevBalancing } from '../data/balancingLoader.js
 import { VERSION } from '../version.js';
 import { SAVE_GAME_CONFIG } from './saveGameConfig.js';
 import { normalizeProfile } from './curriculum.js';
+import { createAutomaticFolderBackupService } from './folderBackup.js';
 
 const DB_NAME = 'kopfnuss-savegames';
 const DB_STORE = 'savegames';
@@ -20,6 +21,12 @@ let archiveStorageStatus = 'unknown';
 const completionListeners = new Set();
 let scheduledActionUpdate = null;
 let actionUpdatePromise = null;
+const automaticFolderBackup = createAutomaticFolderBackupService({
+  getMode: mode,
+  createPayload: saveGame => createBackupPayload({ currentSave: saveGame }),
+  onBackupConfirmed: (date, saveGame) => markBackupExported(date, saveGame),
+  onUnavailable: () => {}
+});
 
 function nowIso() {
   return new Date().toISOString();
@@ -309,6 +316,26 @@ export function getLastSuccessfulSaveTime() {
   return lastSuccessfulSaveAt;
 }
 
+export function isAutomaticFolderBackupSupported() {
+  return automaticFolderBackup.isSupported();
+}
+
+export function getAutomaticFolderBackupStatus() {
+  return automaticFolderBackup.getStatus();
+}
+
+export function connectAutomaticFolderBackup() {
+  return automaticFolderBackup.connect();
+}
+
+export function reconnectAutomaticFolderBackup() {
+  return automaticFolderBackup.reconnect();
+}
+
+export function disconnectAutomaticFolderBackup() {
+  return automaticFolderBackup.disconnect();
+}
+
 function readReminderState() {
   try {
     return JSON.parse(localStorage.getItem(modeKey(REMINDER_KEY)) || '{}') || {};
@@ -326,8 +353,8 @@ function writeReminderState(state) {
   }
 }
 
-function reminderProgressFingerprint() {
-  const fields = collectSaveGameFields();
+function reminderProgressFingerprint(savedGame = null) {
+  const fields = savedGame || collectSaveGameFields();
   return JSON.stringify({
     progress: fields.progress,
     streak: fields.streak,
@@ -362,13 +389,15 @@ export function getLastExternalExportAt() {
   return getBackupReminderSettings().lastExportAt;
 }
 
-export function markBackupExported(date = new Date()) {
+export function markBackupExported(date = new Date(), savedGame = null) {
   const state = readReminderState();
   const timestamp = date instanceof Date ? date.toISOString() : new Date(date).toISOString();
-  state.lastExportAt = timestamp;
-  state.exportedProgress = reminderProgressFingerprint();
-  state.postponedUntil = null;
-  state.importedUntil = null;
+  if (!state.lastExportAt || Date.parse(timestamp) >= Date.parse(state.lastExportAt)) {
+    state.lastExportAt = timestamp;
+    state.exportedProgress = reminderProgressFingerprint(savedGame);
+    state.postponedUntil = null;
+    state.importedUntil = null;
+  }
   return writeReminderState(state);
 }
 
@@ -410,6 +439,7 @@ export async function clearSaveGameData() {
   restoreLock = true;
   try {
     await writeQueue.catch(() => undefined);
+    if (!await automaticFolderBackup.disconnect()) return false;
     if (typeof indexedDB !== 'undefined') {
       try {
       const db = await openDatabase();
@@ -492,6 +522,7 @@ export function recordCompletionSnapshot(completion) {
       completed[stableId] = nowIso();
       try { localStorage.setItem(modeKey(COMPLETION_KEY), JSON.stringify(completed)); } catch (_) {}
       for (const listener of completionListeners) listener({ type, runId });
+      automaticFolderBackup.write(result.saveGame).catch(() => undefined);
     }
     return result;
   });
@@ -751,8 +782,8 @@ export function previewSaveGame(saveGame) {
   };
 }
 
-export async function exportBackup({ archiveEntries = null } = {}) {
-  const selectedSave = createSaveGameSnapshot();
+export async function createBackupPayload({ archiveEntries = null, currentSave = null } = {}) {
+  const selectedSave = currentSave || createSaveGameSnapshot();
   const archive = Array.isArray(archiveEntries)
     ? archiveEntries
     : cachedSaveGames || await getSaveGames();
@@ -777,7 +808,11 @@ export async function exportBackup({ archiveEntries = null } = {}) {
     selectedSaveId: selectedSave.id,
     saves
   };
+  return payload;
+}
 
+export async function exportBackup({ archiveEntries = null } = {}) {
+  const payload = await createBackupPayload({ archiveEntries });
   const json = JSON.stringify(payload);
   const blob = new Blob([json], { type: 'application/json' });
   const date = payload.exportedAt.slice(0, 10);

@@ -4429,6 +4429,26 @@ button,
   flex: 0 0 auto;
 }
 
+.savegame-folder-backup {
+  margin: 16px 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(76, 175, 80, .07);
+}
+
+.savegame-folder-backup h3 {
+  margin-top: 0;
+}
+
+.savegame-folder-backup p {
+  line-height: 1.45;
+}
+
+.savegame-folder-backup > button,
+.savegame-folder-backup .savegame-actions button {
+  min-height: 48px;
+}
+
 .savegame-status.error {
   color: #8b3a3a;
 }

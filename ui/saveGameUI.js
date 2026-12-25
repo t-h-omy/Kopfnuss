@@ -8,7 +8,12 @@ import {
   importBackup,
   markBackupExported,
   createSaveGameSnapshot,
+  connectAutomaticFolderBackup,
+  disconnectAutomaticFolderBackup,
+  getAutomaticFolderBackupStatus,
+  isAutomaticFolderBackupSupported,
   previewSaveGame,
+  reconnectAutomaticFolderBackup,
   restoreSaveGame,
   setBackupRemindersEnabled
 } from '../logic/saveGameManager.js';
@@ -85,6 +90,85 @@ function addStatus(card, text, kind = '') {
   status.textContent = text;
   card.append(status);
   return status;
+}
+
+function folderStatusText(status) {
+  if (status.state === 'ready') return 'Aktiv. Sicherungen werden nach abgeschlossenen Challenges im gewählten Ordner gespeichert.';
+  if (status.state === 'warning') return 'Aktiv, aber ältere Sicherungen konnten nicht sicher rotiert werden. Bitte prüfe den Ordner.';
+  if (status.state === 'paused') return 'Pausiert. Bitte verbinde den Ordner erneut, damit weitere Sicherungen erstellt werden können.';
+  if (status.state === 'error') return 'Der Ordnerzugriff kann derzeit nicht gespeichert werden.';
+  return 'Aus. Deine lokalen Speicherstände und manuelle Backups funktionieren weiterhin.';
+}
+
+async function renderFolderBackupControls(container) {
+  if (!isAutomaticFolderBackupSupported()) {
+    container.remove();
+    return;
+  }
+  const status = await getAutomaticFolderBackupStatus();
+  container.replaceChildren();
+  container.className = 'savegame-folder-backup';
+  const title = document.createElement('h3');
+  title.textContent = '📁 Automatische Ordnersicherung';
+  const description = document.createElement('p');
+  description.textContent = folderStatusText(status);
+  container.append(title, description);
+  if (status.state === 'paused' || status.state === 'warning') {
+    const detail = document.createElement('p');
+    detail.textContent = status.state === 'warning'
+      ? 'Aus Sicherheitsgründen wurden möglicherweise ältere Dateien nicht gelöscht. Bitte prüfe den Sicherungsordner.'
+      : 'Während des Spiels wird keine Berechtigungsabfrage geöffnet.';
+    container.append(detail);
+  }
+
+  const button = makeButton(
+    status.enabled
+      ? status.state === 'paused' || status.state === 'error' ? 'Erneut verbinden' : 'Ordnersicherung deaktivieren'
+      : '📁 Automatische Ordnersicherung',
+    'btn-secondary',
+    async event => {
+      const action = event.currentTarget;
+      action.disabled = true;
+      if (status.enabled && status.state !== 'paused' && status.state !== 'error') {
+        const removed = await disconnectAutomaticFolderBackup();
+        if (!removed) addStatus(container, 'Die Ordnerverknüpfung konnte nicht entfernt werden.', 'error');
+        else await renderFolderBackupControls(container);
+        return;
+      }
+      if (status.enabled) {
+        const result = await reconnectAutomaticFolderBackup();
+        if (!result.success && result.status !== 'permission-required') {
+          addStatus(container, 'Der Ordner konnte nicht verbunden werden. Wähle ihn erneut aus.', 'error');
+        }
+        await renderFolderBackupControls(container);
+        return;
+      }
+
+      const explanation = document.createElement('p');
+      explanation.textContent = 'Kopfnuss verwaltet in diesem Ordner einen eigenen Unterordner mit bis zu fünf automatischen Sicherungen. Manuelle Backups bleiben getrennt. Du kannst die Sicherung jederzeit wieder ausschalten; vorhandene Dateien bleiben erhalten.';
+      const actions = document.createElement('div');
+      actions.className = 'savegame-actions';
+      const select = makeButton('Ordner auswählen', 'btn-primary', async selectEvent => {
+        selectEvent.currentTarget.disabled = true;
+        const result = await connectAutomaticFolderBackup();
+        if (result.status === 'cancelled') {
+          await renderFolderBackupControls(container);
+          return;
+        }
+        if (!result.success && result.status !== 'permission-required') {
+          addStatus(container, 'Der Ordnerzugriff konnte nicht eingerichtet werden.', 'error');
+        }
+        await renderFolderBackupControls(container);
+      });
+      actions.append(
+        select,
+        makeButton('Abbrechen', 'btn-secondary', () => renderFolderBackupControls(container))
+      );
+      container.append(explanation, actions);
+      select.focus();
+    }
+  );
+  container.append(button);
 }
 
 function renderPreview(target, preview, { selected = false, currentExport = false } = {}) {
@@ -238,7 +322,7 @@ export async function openSaveGameMenu({ onClose = null, onRestored = null } = {
   const externalStatus = document.createElement('p');
   externalStatus.className = 'savegame-external-status';
   externalStatus.textContent = externalTime
-    ? `Letzter gestarteter Export: ${formatDate(externalTime)}.`
+    ? `Letztes externes Backup: ${formatDate(externalTime)}.`
     : 'Noch kein Backup-Download gestartet.';
   card.append(externalStatus);
 
@@ -265,6 +349,11 @@ export async function openSaveGameMenu({ onClose = null, onRestored = null } = {
   });
   const loadButton = makeButton('Backup laden', 'btn-secondary', () => openSaveGameImport({ onRestored }));
   card.append(exportButton, loadButton);
+
+  const folderControls = document.createElement('section');
+  folderControls.className = 'savegame-folder-backup';
+  card.append(folderControls);
+  await renderFolderBackupControls(folderControls);
 
   const reminderLabel = document.createElement('label');
   reminderLabel.className = 'savegame-reminder-toggle';
