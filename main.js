@@ -1630,6 +1630,7 @@ function showMilestoneRewardPopup(onClose = null) {
     // Award Streak Stone
     const currentStones = loadStreakStones();
     saveStreakStones(currentStones + 1);
+    updateLatestSaveForAction('streak-milestone-reward');
     
     // Update header display
     const streakInfo = getStreakInfo();
@@ -1652,6 +1653,7 @@ function showMilestoneRewardPopup(onClose = null) {
   diamondButton.addEventListener('click', () => {
     // Award Diamond
     addDiamonds(1);
+    updateLatestSaveForAction('streak-milestone-reward');
     
     // Update header display
     const streakInfo = getStreakInfo();
@@ -2969,6 +2971,7 @@ function handleAudioToggle() {
   
   // Save to storage
   saveAudioMutedSetting(newMuted);
+  updateLatestSaveForAction('sound-setting');
   
   // Update audioManager
   audioManager.setMuted(newMuted);

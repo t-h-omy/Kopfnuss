@@ -3,6 +3,7 @@
 
 import { SEASONAL_EVENTS, BACKGROUNDS_UNIFIED } from '../data/balancingLoader.js';
 import { logWarn } from './logging.js';
+import { updateLatestSaveForAction } from './saveGameManager.js';
 import {
   loadSeasonalCurrency,
   saveSeasonalCurrency,
@@ -271,6 +272,7 @@ export function addSeasonalCurrency(amount) {
   const current = loadSeasonalCurrency(activeEvent.id);
   const newTotal = current + amount;
   saveSeasonalCurrency(activeEvent.id, newTotal);
+  updateLatestSaveForAction('event-currency');
   
   return {
     success: true,
@@ -308,6 +310,7 @@ export function spendSeasonalCurrency(amount) {
   
   const newTotal = current - amount;
   saveSeasonalCurrency(activeEvent.id, newTotal);
+  updateLatestSaveForAction('event-currency-spend');
   
   return {
     success: true,
@@ -472,6 +475,7 @@ export function unlockSeasonalBackground(backgroundId) {
   const unlockedBackgrounds = loadSeasonalUnlockedBackgrounds(activeEvent.id);
   unlockedBackgrounds.push(backgroundId);
   saveSeasonalUnlockedBackgrounds(activeEvent.id, unlockedBackgrounds);
+  updateLatestSaveForAction('event-background-unlock');
   
   return {
     success: true,
@@ -512,6 +516,7 @@ export function selectSeasonalBackground(backgroundId) {
   }
 
   saveSelectedBackground(backgroundId);
+  updateLatestSaveForAction('background-selection');
   return {
     success: true,
     background

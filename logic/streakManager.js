@@ -10,6 +10,7 @@ import {
   saveMilestoneProgress
 } from './storageManager.js';
 import { loadDiamonds, saveDiamonds } from './diamondManager.js';
+import { updateLatestSaveForAction } from './saveGameManager.js';
 
 /**
  * Streak loss reasons
@@ -513,6 +514,7 @@ export function restoreExpiredStreak() {
   // Keep the streak at its current value (don't increment yet)
   
   saveStreak(streak);
+  updateLatestSaveForAction('streak-restored');
   
   return {
     success: true,
@@ -537,6 +539,7 @@ export function acceptStreakLoss() {
   
   // Reset milestone progress when streak is lost
   saveMilestoneProgress(0);
+  updateLatestSaveForAction('streak-loss');
   
   return {
     success: true,
@@ -584,6 +587,7 @@ export function rescueStreak() {
   streak.lossReason = null;
   streak.lastActiveDate = today;
   saveStreak(streak);
+  updateLatestSaveForAction('streak-rescued');
   
   return {
     success: true,
@@ -605,6 +609,7 @@ export function resetStreak() {
     lossReason: null
   };
   saveStreak(streak);
+  updateLatestSaveForAction('streak-reset');
   
   // Reset milestone progress when streak is reset
   saveMilestoneProgress(0);

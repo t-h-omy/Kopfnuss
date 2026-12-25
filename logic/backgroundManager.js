@@ -3,6 +3,7 @@
 
 import { BACKGROUNDS_UNIFIED, BACKGROUND_PACKS } from '../data/balancingLoader.js';
 import { logWarn } from './logging.js';
+import { updateLatestSaveForAction } from './saveGameManager.js';
 import { 
   loadUnlockedBackgrounds, 
   saveUnlockedBackgrounds,
@@ -560,6 +561,7 @@ export function unlockBackground(backgroundId) {
   const unlockedIds = loadUnlockedBackgrounds();
   unlockedIds.push(backgroundId);
   saveUnlockedBackgrounds(unlockedIds);
+  updateLatestSaveForAction('background-purchase');
   
   return {
     success: true,
@@ -602,6 +604,7 @@ export function selectBackground(backgroundId) {
   }
   
   saveSelectedBackground(backgroundId);
+  updateLatestSaveForAction('background-selection');
   
   return {
     success: true,
@@ -687,6 +690,7 @@ export function unlockPack(packId, currentStreakStones) {
   const packTasks = loadPackTasksSinceUnlock();
   packTasks[packId] = 0;
   savePackTasksSinceUnlock(packTasks);
+  updateLatestSaveForAction('pack-unlock');
   
   return {
     success: true,

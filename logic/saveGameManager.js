@@ -18,6 +18,8 @@ let lastSuccessfulSaveAt = null;
 let cachedSaveGames = null;
 let archiveStorageStatus = 'unknown';
 const completionListeners = new Set();
+let scheduledActionUpdate = null;
+let actionUpdatePromise = null;
 
 function nowIso() {
   return new Date().toISOString();
@@ -200,9 +202,17 @@ async function readArchive() {
 }
 
 async function writeArchive(entries) {
+  let db;
   try {
-    const db = await openDatabase();
-    archiveStorageStatus = 'indexeddb';
+    db = await openDatabase();
+  } catch (_) {
+    const saved = writeFallback(entries);
+    if (saved) cachedSaveGames = entries.filter(entry => entry?.mode === mode());
+    return saved;
+  }
+
+  archiveStorageStatus = 'indexeddb';
+  try {
     await new Promise((resolve, reject) => {
       const tx = db.transaction(DB_STORE, 'readwrite');
       tx.oncomplete = () => resolve(true);
@@ -222,9 +232,9 @@ async function writeArchive(entries) {
     cachedSaveGames = entries.filter(entry => entry?.mode === mode());
     return true;
   } catch (_) {
-    const saved = writeFallback(entries);
-    if (saved) cachedSaveGames = entries.filter(entry => entry?.mode === mode());
-    return saved;
+    return false;
+  } finally {
+    db.close();
   }
 }
 
@@ -452,7 +462,19 @@ export function hasValidCurrentProgress() {
 }
 
 export function updateLatestSaveForAction(actionName) {
-  return updateLatestSave({ lastAction: actionName });
+  if (!actionUpdatePromise) {
+    actionUpdatePromise = new Promise(resolve => {
+      scheduledActionUpdate = () => {
+        const promise = updateLatestSave();
+        promise.then(resolve).finally(() => {
+          scheduledActionUpdate = null;
+          actionUpdatePromise = null;
+        });
+      };
+      queueMicrotask(scheduledActionUpdate);
+    });
+  }
+  return actionUpdatePromise;
 }
 
 export function recordCompletionSnapshot(completion) {
@@ -558,17 +580,17 @@ function sanitizeChallengeRecord(challenge) {
 export function validateSaveGame(input) {
   if (!isPlainObject(input)) return { valid: false, errors: ['Save game must be an object'] };
   const errors = [];
-  if (typeof input.id !== 'string' || input.id.length < 1 || input.id.length > 200) errors.push('Invalid id');
+  if (typeof input.id !== 'string' || !/^[\w-]{1,200}$/.test(input.id)) errors.push('Invalid id');
   if (!isIsoDate(input.createdAt)) errors.push('Invalid createdAt');
   if (!isIsoDate(input.updatedAt)) errors.push('Invalid updatedAt');
-  if (typeof input.appVersion !== 'string') errors.push('Invalid appVersion');
+  if (typeof input.appVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(input.appVersion)) errors.push('Invalid appVersion');
   if (input.schemaVersion !== 1) errors.push('Unsupported or invalid schemaVersion');
   if (!['prod', 'dev'].includes(input.mode)) errors.push('Invalid mode');
   if (!isPlainObject(input.progress)) errors.push('Invalid progress');
   if (!isPlainObject(input.streak)) errors.push('Invalid streak');
   if (isPlainObject(input.progress)) {
     for (const key of ['totalTasksCompleted', 'totalChallengesCompleted', 'tasksCompletedToday']) {
-      if (!Number.isInteger(input.progress[key]) || input.progress[key] < 0) errors.push(`Invalid progress.${key}`);
+      if (!Number.isSafeInteger(input.progress[key]) || input.progress[key] < 0) errors.push(`Invalid progress.${key}`);
     }
     if (input.progress.lastPlayedDate !== null &&
         (typeof input.progress.lastPlayedDate !== 'string' ||
@@ -577,7 +599,7 @@ export function validateSaveGame(input) {
   }
   if (isPlainObject(input.streak)) {
     for (const key of ['currentStreak', 'longestStreak']) {
-      if (!Number.isInteger(input.streak[key]) || input.streak[key] < 0) errors.push(`Invalid streak.${key}`);
+      if (!Number.isSafeInteger(input.streak[key]) || input.streak[key] < 0) errors.push(`Invalid streak.${key}`);
     }
     if (typeof input.streak.isFrozen !== 'boolean') errors.push('Invalid streak.isFrozen');
     if (input.streak.lastActiveDate !== null &&
@@ -590,21 +612,29 @@ export function validateSaveGame(input) {
   if (input.dailyChallenges !== null &&
       (!Array.isArray(input.dailyChallenges) || input.dailyChallenges.length > 20 ||
         !input.dailyChallenges.every(validChallengeRecord))) errors.push('Invalid dailyChallenges');
+  if (Array.isArray(input.dailyChallenges) &&
+      new Set(input.dailyChallenges.map(challenge => challenge.id).filter(Boolean)).size !==
+        input.dailyChallenges.map(challenge => challenge.id).filter(Boolean).length) errors.push('Duplicate challenge id');
   for (const key of ['kopfnussChallenge', 'zeitChallenge']) {
     if (input[key] !== null && !validChallengeRecord(input[key])) errors.push(`Invalid ${key}`);
   }
   if (typeof input.challengeDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input.challengeDate) ||
       Number.isNaN(Date.parse(input.challengeDate))) errors.push('Invalid challengeDate');
-  if (!Number.isInteger(input.diamonds) || input.diamonds < 0) errors.push('Invalid diamonds');
-  if (!Number.isInteger(input.diamondsEarned) || input.diamondsEarned < 0) errors.push('Invalid diamondsEarned');
-  if (!Number.isInteger(input.streakStones) || input.streakStones < 0) errors.push('Invalid streakStones');
-  if (!Number.isInteger(input.milestoneProgress) || input.milestoneProgress < 0) errors.push('Invalid milestoneProgress');
+  if (!Number.isSafeInteger(input.diamonds) || input.diamonds < 0) errors.push('Invalid diamonds');
+  if (!Number.isSafeInteger(input.diamondsEarned) || input.diamondsEarned < 0) errors.push('Invalid diamondsEarned');
+  if (!Number.isSafeInteger(input.streakStones) || input.streakStones < 0) errors.push('Invalid streakStones');
+  if (!Number.isSafeInteger(input.milestoneProgress) || input.milestoneProgress < 0) errors.push('Invalid milestoneProgress');
   if (!validateStringArray(input.unlockedPacks)) errors.push('Invalid unlockedPacks');
   if (!validateStringArray(input.unlockedBackgrounds)) errors.push('Invalid unlockedBackgrounds');
   if (!isPlainObject(input.packTasksSinceUnlock) ||
       Object.values(input.packTasksSinceUnlock).some(value => !Number.isInteger(value) || value < 0)) errors.push('Invalid packTasksSinceUnlock');
   if (typeof input.selectedBackground !== 'string') errors.push('Invalid selectedBackground');
   if (typeof input.selectedBackground === 'string' && !/^[\w-]{1,100}$/.test(input.selectedBackground)) errors.push('Invalid selectedBackground');
+  if (typeof input.selectedBackground === 'string' &&
+      !input.unlockedBackgrounds?.includes(input.selectedBackground) &&
+      !Object.values(input.eventStates || {}).some(event => event.unlockedBackgrounds?.includes(input.selectedBackground))) {
+    errors.push('Selected background is not unlocked');
+  }
   if (input.learningProfile !== null) {
     const profile = normalizeProfile(input.learningProfile);
     if (!profile || JSON.stringify(profile) !== JSON.stringify(input.learningProfile)) errors.push('Invalid learningProfile');
@@ -616,10 +646,12 @@ export function validateSaveGame(input) {
       errors.push('Invalid event state');
       continue;
     }
-    if (!Number.isInteger(state.currency) || state.currency < 0) errors.push(`Invalid currency for ${eventId}`);
-    if (!Number.isInteger(state.taskCount) || state.taskCount < 0) errors.push(`Invalid taskCount for ${eventId}`);
+    if (!Number.isSafeInteger(state.currency) || state.currency < 0) errors.push(`Invalid currency for ${eventId}`);
+    if (!Number.isSafeInteger(state.taskCount) || state.taskCount < 0) errors.push(`Invalid taskCount for ${eventId}`);
     if (!validateStringArray(state.unlockedBackgrounds)) errors.push(`Invalid unlockedBackgrounds for ${eventId}`);
   }
+  if (input.lastChallengeType !== null &&
+      !['standard', 'super', 'kopfnuss', 'zeit'].includes(input.lastChallengeType)) errors.push('Invalid lastChallengeType');
   if (errors.length) return { valid: false, errors };
   return { valid: true, saveGame: input };
 }
@@ -798,6 +830,10 @@ export async function importBackup(file) {
   if (payload.formatVersion !== SAVE_GAME_CONFIG.backupSchemaVersion) {
     return { success: false, reason: payload.formatVersion > SAVE_GAME_CONFIG.backupSchemaVersion ? 'newer-format' : 'unsupported-format' };
   }
+  if (typeof payload.appVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(payload.appVersion) ||
+      !isIsoDate(payload.exportedAt) || typeof payload.selectedSaveId !== 'string') {
+    return { success: false, reason: 'invalid-format' };
+  }
   if (!Array.isArray(payload.saves) || payload.saves.length < 1 || payload.saves.length > SAVE_GAME_CONFIG.externalLimit) {
     return { success: false, reason: 'invalid-save-count' };
   }
@@ -808,6 +844,10 @@ export async function importBackup(file) {
     const validated = validateSaveGame(result.saveGame);
     if (!validated.valid) return { success: false, reason: 'invalid-save', errors: validated.errors };
     migrated.push(validated.saveGame);
+  }
+  const ids = migrated.map(saveGame => saveGame.id);
+  if (new Set(ids).size !== ids.length || !ids.includes(payload.selectedSaveId)) {
+    return { success: false, reason: 'invalid-save-reference' };
   }
   return {
     success: true,
