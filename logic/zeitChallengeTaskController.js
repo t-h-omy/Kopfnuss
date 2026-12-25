@@ -22,6 +22,7 @@ import { playZeitChallengeMusic, stopZeitChallengeMusic, playAnswerFeedback, pla
 import { logError } from './logging.js';
 import { updateHeaderSeasonalDisplay, updateHeaderDiamondsDisplay } from '../ui/headerUI.js';
 import { incrementPackTasks } from './backgroundManager.js';
+import { recordCompletionSnapshot } from './saveGameManager.js';
 
 let zeitState = null;
 let currentTaskIndex = 0;
@@ -408,6 +409,10 @@ function handleZeitChallengeCompletion() {
   
   // Complete the challenge (always success if all tasks solved in time)
   const result = completeZeitChallenge(errors);
+  recordCompletionSnapshot({
+    type: 'zeit',
+    runId: `${zeitState?.startedAt || 'unknown'}:${zeitState?.completedAt || 'completion'}`
+  });
   
   // Get reward info but don't award yet - let player choose in popup
   const rewardAmount = CONFIG.ZEIT_CHALLENGE_REWARD_AMOUNT || 2;

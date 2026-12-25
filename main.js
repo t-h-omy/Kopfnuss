@@ -127,6 +127,15 @@ import {
   showEventEndPopup
 } from './ui/eventPopupUI.js';
 import { logDebug, logInfo, logError } from './logic/logging.js';
+import {
+  exportBackup,
+  importBackup,
+  restoreSaveGame,
+  updateLatestSaveForAction,
+  ensureInitialSave,
+  getLatestSaveGame,
+  getLastSuccessfulSaveTime
+} from './logic/saveGameManager.js';
 
 /**
  * Splash Screen Manager
@@ -1363,6 +1372,7 @@ function showRewardPopup() {
     
     // Award the diamond when user confirms
     addDiamonds(1);
+    updateLatestSaveForAction('daily-reward');
     
     // Update diamond display in header
     updateHeaderDiamondsDisplay();
@@ -2275,6 +2285,7 @@ function showKopfnussChallengeStartPopup() {
       showKopfnussNotEnoughDiamondsPopup();
       return;
     }
+    updateLatestSaveForAction('challenge-entry');
     
     // Update diamond display in header
     updateHeaderDiamondsDisplay();
@@ -2820,6 +2831,9 @@ function showSettingsPopup() {
           </div>
         </div>
       </div>
+      <button id="export-savegame-button" class="btn-settings">💾 Spielstand exportieren</button>
+      <button id="import-savegame-button" class="btn-settings">📥 Spielstand importieren</button>
+      <input id="import-savegame-file" type="file" accept="application/json,.json" hidden>
       <div class="dev-mode-section">
         <div class="dev-mode-row">
           <span class="dev-mode-label">🔧 Dev-Mode:</span>
@@ -2857,12 +2871,40 @@ function showSettingsPopup() {
   const resetBtn = document.getElementById('reset-all-data-button');
   const devModeToggle = document.getElementById('dev-mode-toggle');
   const audioToggle = document.getElementById('audio-toggle');
+  const exportSavegameButton = document.getElementById('export-savegame-button');
+  const importSavegameButton = document.getElementById('import-savegame-button');
+  const importSavegameFile = document.getElementById('import-savegame-file');
   
   if (closeBtn) closeBtn.addEventListener('click', closeSettingsPopup);
   if (regenerateBtn) regenerateBtn.addEventListener('click', handleRegenerateChallenges);
   if (resetBtn) resetBtn.addEventListener('click', handleResetAllData);
   if (devModeToggle) devModeToggle.addEventListener('click', handleDevModeToggle);
   if (audioToggle) audioToggle.addEventListener('click', handleAudioToggle);
+  if (exportSavegameButton) exportSavegameButton.addEventListener('click', () => {
+    exportBackup().catch(error => logError('Export failed:', error));
+  });
+  if (importSavegameButton && importSavegameFile) {
+    importSavegameButton.addEventListener('click', () => importSavegameFile.click());
+    importSavegameFile.addEventListener('change', async () => {
+      const file = importSavegameFile.files?.[0];
+      if (!file) return;
+      const result = await importBackup(file);
+      if (!result.success) {
+        alert(`Import fehlgeschlagen: ${result.reason}`);
+        return;
+      }
+      const choices = result.saves.map((entry, index) =>
+        `${index + 1}: ${entry.preview.totalTasksCompleted} Aufgaben, ${entry.preview.diamonds} 💎, ${entry.preview.updatedAt}`
+      ).join('\n');
+      const selection = prompt(`Wähle einen Stand (1-${result.saves.length}):\n${choices}`);
+      const index = Number(selection) - 1;
+      if (!Number.isInteger(index) || index < 0 || index >= result.saves.length) return;
+      if (!confirm('Ausgewählten Spielstand wirklich wiederherstellen?')) return;
+      const restored = await restoreSaveGame(result.saves[index].saveGame);
+      if (!restored.success) alert(`Wiederherstellung fehlgeschlagen: ${restored.reason}`);
+      else window.location.reload();
+    });
+  }
   
   // Add dev settings event listeners if in dev mode
   if (isDevMode) {
@@ -3782,6 +3824,7 @@ class KopfnussApp {
     // Apply selected background after balancing data has loaded
     // This must be called early to avoid showing default background briefly
     applySelectedBackground();
+    ensureInitialSave().catch(() => {});
     
     // Initialize UI bridge with references to screen loading functions
     initializeUIBridge({

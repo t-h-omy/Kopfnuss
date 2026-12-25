@@ -1,5 +1,6 @@
 import { grades, topics, normalizeProfile } from '../logic/curriculum.js';
 import { loadLearningProfile, saveLearningProfile } from '../logic/storageManager.js';
+import { updateLatestSaveForAction } from '../logic/saveGameManager.js';
 
 export const currentProfile = () => normalizeProfile(loadLearningProfile());
 
@@ -55,6 +56,7 @@ export function editProfile(onSave) {
       form.querySelector('[role=alert]').textContent = 'Speichern fehlgeschlagen. Bitte Gerätespeicher prüfen.';
       return;
     }
+    updateLatestSaveForAction('profile-change');
     dialog.close();
     onSave();
   };

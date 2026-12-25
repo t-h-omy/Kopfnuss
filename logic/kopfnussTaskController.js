@@ -19,6 +19,7 @@ import { playAnswerFeedback, playChallengeComplete, playDiamondEarn, playChallen
 import { logError } from './logging.js';
 import { updateHeaderSeasonalDisplay, updateHeaderDiamondsDisplay } from '../ui/headerUI.js';
 import { incrementPackTasks } from './backgroundManager.js';
+import { recordCompletionSnapshot } from './saveGameManager.js';
 
 let kopfnussState = null;
 let currentTaskIndex = 0;
@@ -222,6 +223,12 @@ function handleKopfnussChallengeCompletion() {
   
   // Complete the challenge
   const result = completeKopfnussChallenge(errors);
+  if (isPerfect) {
+    recordCompletionSnapshot({
+      type: 'kopfnuss',
+      runId: `${kopfnussState?.startedAt || 'unknown'}:${kopfnussState?.completedAt || 'completion'}`
+    });
+  }
   
   // Handle rewards - let player choose if event is active
   let rewardInfo = null;

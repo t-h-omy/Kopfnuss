@@ -31,6 +31,8 @@ const urlsToCache = [
   './logic/streakManager.js',
   './logic/diamondManager.js',
   './logic/storageManager.js',
+  './logic/saveGameConfig.js',
+  './logic/saveGameManager.js',
   './logic/taskScreenController.js',
   './logic/kopfnussTaskController.js',
   './logic/zeitChallengeTaskController.js',
