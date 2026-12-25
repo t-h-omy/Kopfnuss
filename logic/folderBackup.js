@@ -29,6 +29,7 @@ export function createAutomaticFolderBackupService({
     const directoryHandle = globalThis.FileSystemDirectoryHandle?.prototype;
     return globalThis.isSecureContext === true &&
       typeof globalThis.showDirectoryPicker === 'function' &&
+      typeof globalThis.navigator?.locks?.request === 'function' &&
       typeof fileHandle?.createWritable === 'function' &&
       typeof directoryHandle?.getDirectoryHandle === 'function' &&
       typeof directoryHandle?.getFileHandle === 'function' &&
@@ -48,6 +49,14 @@ export function createAutomaticFolderBackupService({
 
   function key() {
     return currentMode();
+  }
+
+  function withCrossTabLock(task) {
+    return globalThis.navigator.locks.request(
+      `kopfnuss-folder-backup-${currentMode()}`,
+      { mode: 'exclusive' },
+      task
+    );
   }
 
   function openDatabase() {
@@ -193,7 +202,11 @@ export function createAutomaticFolderBackupService({
       state: permission === 'granted' ? 'ready' : 'paused'
     };
     try {
-      await writeSettings(settings);
+      const stored = await withCrossTabLock(() => {
+        if (operation !== operationId) return false;
+        return writeSettings(settings);
+      });
+      if (stored === false) return { success: false, status: 'cancelled' };
     } catch (_) {
       return { success: false, status: 'storage-unavailable' };
     }
@@ -203,6 +216,7 @@ export function createAutomaticFolderBackupService({
 
   async function reconnect() {
     if (!isSupported()) return { success: false, status: 'unsupported' };
+    const operation = operationId;
     let settings;
     try {
       settings = await readSettings();
@@ -212,13 +226,22 @@ export function createAutomaticFolderBackupService({
     if (!settings?.enabled || !isDirectoryHandle(settings.handle)) return connect();
     try {
       const permission = await settings.handle.requestPermission({ mode: 'readwrite' });
+      if (operation !== operationId) return { success: false, status: 'cancelled' };
       settings.state = permission === 'granted' ? 'ready' : 'paused';
-      await writeSettings(settings);
+      await withCrossTabLock(() => {
+        if (operation !== operationId) return false;
+        return writeSettings(settings);
+      });
       return { success: permission === 'granted', status: permission === 'granted' ? 'connected' : 'permission-required' };
     } catch (error) {
       if (error?.name === 'NotAllowedError') {
         settings.state = 'paused';
-        try { await writeSettings(settings); } catch (_) {}
+        try {
+          await withCrossTabLock(() => {
+            if (operation !== operationId) return false;
+            return writeSettings(settings);
+          });
+        } catch (_) {}
         return { success: false, status: 'permission-required' };
       }
       return connect();
@@ -231,7 +254,11 @@ export function createAutomaticFolderBackupService({
     if (typeof storage?.delete !== 'function' &&
         typeof globalThis.indexedDB?.open !== 'function') return true;
     try {
-      await removeSettings();
+      if (typeof globalThis.navigator?.locks?.request === 'function') {
+        await withCrossTabLock(removeSettings);
+      } else {
+        await removeSettings();
+      }
       return true;
     } catch (_) {
       return false;
@@ -253,6 +280,12 @@ export function createAutomaticFolderBackupService({
     } catch (error) {
       if (!isNotFound(error)) throw error;
       directory = await handle.getDirectoryHandle(folderName(settings), { create: true });
+      try {
+        await directory.getFileHandle(INDEX_FILENAME);
+        throw new Error('ownership-uncertain');
+      } catch (indexError) {
+        if (!isNotFound(indexError)) throw indexError;
+      }
       const index = {
         format: 'kopfnuss-folder-backup-index',
         schemaVersion: 1,
@@ -481,7 +514,9 @@ export function createAutomaticFolderBackupService({
 
   function write(saveGame) {
     const operation = operationId;
-    const run = writeQueue.catch(() => undefined).then(() => writeBackup(saveGame, operation));
+    const run = writeQueue.catch(() => undefined).then(() =>
+      withCrossTabLock(() => writeBackup(saveGame, operation))
+    );
     writeQueue = run.catch(() => undefined);
     return run;
   }

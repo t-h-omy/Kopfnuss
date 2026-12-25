@@ -77,6 +77,19 @@ class MockDirectoryHandle {
 
 globalThis.FileSystemFileHandle = MockFileHandle;
 globalThis.FileSystemDirectoryHandle = MockDirectoryHandle;
+const crossTabQueue = { promise: Promise.resolve() };
+Object.defineProperty(globalThis, 'navigator', {
+  value: {
+    locks: {
+      request(_name, _options, callback) {
+        const next = crossTabQueue.promise.catch(() => undefined).then(callback);
+        crossTabQueue.promise = next.catch(() => undefined);
+        return next;
+      }
+    }
+  },
+  configurable: true
+});
 
 function payloadFor(saveGame) {
   return {
@@ -102,7 +115,7 @@ function setup({ mode = 'prod', root = new MockDirectoryHandle() } = {}) {
     createPayload: async save => payloadFor(save),
     storage
   });
-  return { service, root, records };
+  return { service, root, records, storage };
 }
 
 const oldPicker = globalThis.showDirectoryPicker;
@@ -113,7 +126,7 @@ assert.equal(createAutomaticFolderBackupService({
   storage: { get: async () => null, put: async () => {}, delete: async () => {} }
 }).isSupported(), false);
 
-const { service, root, records } = setup();
+const { service, root, records, storage } = setup();
 const cancelled = createAutomaticFolderBackupService({
   getMode: () => 'prod',
   createPayload: async () => ({}),
@@ -151,16 +164,23 @@ assert.equal(manualBackup.content, 'manual backup');
 
 const preserved = await managed.getFileHandle(`Kopfnuss_Backup_2026-12-25T12-00-00_${setting.installationId}_foreign.json`, { create: true });
 preserved.content = 'manual or foreign file';
-const latest = await service.write({ id: 'save-07', mode: 'prod' });
-assert.equal(latest.success, true);
+const anotherTab = createAutomaticFolderBackupService({
+  getMode: () => 'prod',
+  createPayload: async save => payloadFor(save),
+  storage
+});
+const parallelWrites = await Promise.all([
+  service.write({ id: 'save-07', mode: 'prod' }),
+  anotherTab.write({ id: 'save-08', mode: 'prod' })
+]);
+assert.equal(parallelWrites.every(result => result.success), true);
 assert.equal(managed.files.has(preserved.name), true);
-assert.equal(savedFiles.length, 5);
 
 const index = JSON.parse(await (await managed.getFileHandle('kopfnuss-index.json')).getFile().then(file => file.text()));
 const oldest = await managed.getFileHandle(index.files[index.files.length - 1].name);
 oldest.content = 'replaced by another file';
 const beforeRotation = managed.files.size;
-const rotation = await service.write({ id: 'save-08', mode: 'prod' });
+const rotation = await service.write({ id: 'save-09', mode: 'prod' });
 assert.equal(rotation.status, 'rotation-warning');
 assert.equal(managed.files.size, beforeRotation + 1);
 assert.equal(oldest.content, 'replaced by another file');
@@ -168,7 +188,7 @@ assert.equal(oldest.content, 'replaced by another file');
 root.permission = 'denied';
 const requestsBefore = root.requestCount;
 const queryBefore = root.queryCount;
-const denied = await service.write({ id: 'save-09', mode: 'prod' });
+const denied = await service.write({ id: 'save-10', mode: 'prod' });
 assert.equal(denied.status, 'paused');
 assert.equal(root.requestCount, requestsBefore);
 assert.ok(root.queryCount > queryBefore);

@@ -131,16 +131,16 @@ async function renderFolderBackupControls(container) {
       action.disabled = true;
       if (status.enabled && status.state !== 'paused' && status.state !== 'error') {
         const removed = await disconnectAutomaticFolderBackup();
+        await renderFolderBackupControls(container);
         if (!removed) addStatus(container, 'Die Ordnerverknüpfung konnte nicht entfernt werden.', 'error');
-        else await renderFolderBackupControls(container);
         return;
       }
       if (status.enabled) {
         const result = await reconnectAutomaticFolderBackup();
+        await renderFolderBackupControls(container);
         if (!result.success && result.status !== 'permission-required') {
           addStatus(container, 'Der Ordner konnte nicht verbunden werden. Wähle ihn erneut aus.', 'error');
         }
-        await renderFolderBackupControls(container);
         return;
       }
 
@@ -155,10 +155,10 @@ async function renderFolderBackupControls(container) {
           await renderFolderBackupControls(container);
           return;
         }
+        await renderFolderBackupControls(container);
         if (!result.success && result.status !== 'permission-required') {
           addStatus(container, 'Der Ordnerzugriff konnte nicht eingerichtet werden.', 'error');
         }
-        await renderFolderBackupControls(container);
       });
       actions.append(
         select,
